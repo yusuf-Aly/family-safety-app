@@ -11,8 +11,19 @@ android {
         applicationId = "com.nextgen.familysafety"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.3"
+        versionCode = 6
+        versionName = "2.4"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            // Fixed debug key so every GitHub build has the SAME signature
+            // and installs as an update without uninstalling.
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
