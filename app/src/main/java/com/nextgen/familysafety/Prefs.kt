@@ -51,6 +51,7 @@ object Prefs {
 
     // ---- Rules (defaults) ----
     fun nightLock(ctx: Context) = getBoolean(ctx, "night_lock", true)
+    fun blockNow(ctx: Context) = getBoolean(ctx, "block_now", false)
     fun dmLock(ctx: Context) = getBoolean(ctx, "dm_lock", true)
     fun storyLock(ctx: Context) = getBoolean(ctx, "story_lock", false)
     fun callLock(ctx: Context) = getBoolean(ctx, "call_lock", true)
