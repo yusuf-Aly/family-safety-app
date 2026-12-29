@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+local.properties
+/.idea/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+# Never commit Firebase config or signing keys to a public repo:
+app/google-services.json
+*.jks
+*.keystore
+key.properties
