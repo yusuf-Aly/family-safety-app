@@ -29,6 +29,7 @@ object Rules {
 
     /** Social apps fully blocked right now? (night lock without reels-only, or daily limit hit) */
     fun socialFullyBlocked(ctx: Context): Boolean {
+        if (Prefs.blockNow(ctx)) return true
         if (Prefs.nightLock(ctx) && isNight(ctx) && !Prefs.reelsOnlyNight(ctx)) return true
         return dailyLimitReached(ctx)
     }
