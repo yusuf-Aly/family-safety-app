@@ -19,10 +19,12 @@ object Rules {
     const val INSTAGRAM = "com.instagram.android"
 
     fun isNight(ctx: Context): Boolean {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val start = Prefs.nightStartHour(ctx)
-        val end = Prefs.nightEndHour(ctx)
-        return if (start > end) hour >= start || hour < end else hour in start until end
+        val cal = Calendar.getInstance()
+        val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val start = Prefs.nightStartMin(ctx)
+        val end = Prefs.nightEndMin(ctx)
+        if (start == end) return false
+        return if (start > end) now >= start || now < end else now in start until end
     }
 
     /** Social apps fully blocked right now? (night lock without reels-only, or daily limit hit) */
