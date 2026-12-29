@@ -1,4 +1,27 @@
-# Family Safety — Transparent Parental Control (v1)
+# Family Safety — Transparent Parental Control (v2)
+
+## What's new in v2 (UI + live status)
+
+- Polished navy/teal UI: cards, status chips (green ON / red ACTION NEEDED /
+  amber warning), large tap targets, switch-style rule toggles.
+- Home screen: Parent / Child mode cards + live protection summary
+  (steps done, PIN, pairing, night lock, social minutes today).
+- Parent flow fixed: first-time PIN creation (enter + confirm), then the
+  dashboard stays fully locked/hidden until the correct PIN is entered;
+  wrong PIN shows an error and is logged. Dashboard re-locks on exit.
+- Rules: switch toggles that save immediately, night-lock start/end
+  time pickers, daily-limit slider + stepper, Save button with confirmation.
+- Child setup: step-by-step checklist with **live status** for Accessibility,
+  Usage Access, Overlay, Device Admin, Location, Notifications, Battery
+  exemption, VPN filter and Location service — each missing step shows a
+  red warning and a button to the exact Android settings screen. A banner
+  warns "Protection incomplete — X steps left". Status refreshes on resume.
+- Prominent SOS button, website-filter and location start/stop with status,
+  and Test buttons (open Instagram / open instagram.com) to verify blocking.
+- Report in cards (social minutes, last location, blocked attempts, website
+  domain names, alerts) with a Refresh button; refreshes on resume.
+- Still visible/transparent, still no chat/message/notification content
+  reading or recording, still no Firebase dependency required to compile.
 
 Free parental-control app for a **minor child**, installed by a parent/guardian.
 The app is **visible** on the child's phone. It does **not** hide itself, and it
