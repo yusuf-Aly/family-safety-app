@@ -12,116 +12,299 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class ChildSetupActivity : Activity() {
 
+    private lateinit var root: LinearLayout
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = Ui.screen(this)
-        Ui.title(root, "Child Phone Setup")
-        Ui.body(
-            root,
-            "Parent: complete this checklist once, with the child present. " +
-                "No factory reset needed. WhatsApp, browser and games keep working."
-        )
+        root = Ui.screen(this)
+    }
 
-        // Pairing (local placeholder until Firebase sync lands in v2)
-        val code = Ui.input(root, "Pairing code from parent phone (6 digits)", numeric = true)
-        Ui.button(root, if (Prefs.isPaired(this)) "Paired ✓ (re-pair)" else "Pair This Phone") {
+    override fun onResume() {
+        super.onResume()
+        render() // live permission status refresh
+    }
+
+    private fun render() {
+        root.removeAllViews()
+        Ui.header(root, "Child Phone Setup",
+            "Parent: finish this checklist once, with your child present. " +
+                "No factory reset. WhatsApp, school browser and games keep working.")
+
+        val items = PermissionStatus.items(this)
+        val done = items.count { it.ok }
+        val left = items.size - done
+        Ui.banner(root,
+            if (left == 0) "✓ Protection complete — all ${items.size} steps are ON"
+            else "⚠ Protection incomplete — $left step${if (left == 1) "" else "s"} left ($done/${items.size} done)",
+            left == 0)
+
+        // ---- Pairing ----
+        val pair = Ui.card(root)
+        Ui.section(pair, "🔗  Pair This Phone")
+        if (Prefs.isPaired(this)) {
+            Ui.body(pair, "✓ This phone is paired. Enter a new code only to re-pair.", Ui.GREEN)
+        } else {
+            Ui.body(pair, "Enter the 6-digit pairing code from the parent phone.", Ui.MUTED)
+        }
+        val code = Ui.input(pair, "6-digit pairing code", numericPin = true)
+        Ui.button(pair, if (Prefs.isPaired(this)) "Re-pair Phone" else "Pair This Phone") {
             val v = code.text.toString().trim()
             if (v.length == 6) {
                 Prefs.setPaired(this, v)
-                Prefs.log(this, "PAIRED", "Child phone paired (local placeholder)")
-                Toast.makeText(this, "Paired", Toast.LENGTH_SHORT).show()
+                Prefs.log(this, "PAIRED", "Child phone paired")
+                Ui.toast(this, "✅ Phone paired")
+                render()
             } else {
-                Toast.makeText(this, "Enter the 6-digit code", Toast.LENGTH_SHORT).show()
+                Ui.toast(this, "⚠ Enter the full 6-digit code")
             }
         }
 
-        Ui.body(root, "Permission checklist — tap each and allow:")
-        Ui.button(root, "1. Accessibility (Family Safety Guard)") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        // ---- Checklist ----
+        val list = Ui.card(root)
+        Ui.section(list, "✅  Permission Checklist")
+        Ui.body(list, "Green = ON. Red = action needed. Tap the button, allow it, " +
+            "then come back — status updates automatically.", Ui.MUTED, 14f)
+        items.forEachIndexed { index, item ->
+            checklistRow(list, index + 1, item)
         }
-        Ui.button(root, "2. Usage Access") {
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        Ui.button(list, "↻ Refresh Status", 1) {
+            Ui.toast(this, "Status refreshed: ${PermissionStatus.doneCount(this)}/${PermissionStatus.totalCount()} ON")
+            render()
         }
-        Ui.button(root, "3. Display Over Other Apps") {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
+
+        // ---- Services ----
+        val services = Ui.card(root)
+        Ui.section(services, "⚙  Protection Services")
+        Ui.statRow(services, "Website filter (VPN)",
+            if (DnsVpnService.isRunning) "ON ✓" else "OFF")
+        Ui.statRow(services, "Location service",
+            if (LocationService.isRunning) "ON ✓" else "OFF")
+        Ui.statRow(services, "Last location", Prefs.lastLocationText(this))
+        if (DnsVpnService.isRunning) {
+            Ui.button(services, "Stop Website Filter", 1) {
+                startService(Intent(this, DnsVpnService::class.java)
+                    .setAction(DnsVpnService.ACTION_STOP))
+                Ui.toast(this, "Website filter stopping…")
+                root.postDelayed({ render() }, 600)
+            }
+        } else {
+            Ui.button(services, "▶ Start Website Filter") { startVpn() }
         }
-        Ui.button(root, "4. Device Admin (uninstall protection)") {
-            val admin = ComponentName(this, DeviceAdminReceiver::class.java)
-            startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                putExtra(
-                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Prevents uninstall without parent PIN."
-                )
-            })
+        if (LocationService.isRunning) {
+            Ui.button(services, "Stop Location Service", 1) {
+                startService(Intent(this, LocationService::class.java)
+                    .setAction(LocationService.ACTION_STOP))
+                Ui.toast(this, "Location service stopping…")
+                root.postDelayed({ render() }, 600)
+            }
+        } else {
+            Ui.button(services, "▶ Start Location Service") {
+                if (!PermissionStatus.locationOn(this)) {
+                    Ui.toast(this, "⚠ Allow Location permission first (step 5)")
+                } else {
+                    ContextCompat.startForegroundService(
+                        this, Intent(this, LocationService::class.java))
+                    Ui.toast(this, "✅ Location service started")
+                    root.postDelayed({ render() }, 600)
+                }
+            }
         }
-        Ui.button(root, "5. Notifications + Location") {
-            val perms = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-            if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
-            ActivityCompat.requestPermissions(this, perms.toTypedArray(), 100)
+
+        // ---- Test ----
+        val test = Ui.card(root)
+        Ui.section(test, "🧪  Test Protection")
+        Ui.button(test, "Test Instagram Block", 1) {
+            val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
+            if (launch != null) {
+                Ui.toast(this, "Opening Instagram — lock should appear if rules are active")
+                startActivity(launch)
+            } else Ui.toast(this, "⚠ Instagram is not installed on this phone")
         }
-        Ui.button(root, "6. Battery: Allow Background Running") {
+        Ui.button(test, "Test Website Filter (instagram.com)", 1) {
             try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:$packageName")
-                    )
-                )
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com")))
+                Ui.toast(this, "Opening browser — site should not load if filter is ON")
             } catch (e: Exception) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                Ui.toast(this, "⚠ No browser found on this phone")
             }
         }
-        Ui.button(root, "7. Start Website Filter (VPN)") { startVpn() }
-        Ui.button(root, "8. Start Location Service") {
-            ContextCompat.startForegroundService(this, Intent(this, LocationService::class.java))
-            Toast.makeText(this, "Location service started", Toast.LENGTH_SHORT).show()
-        }
 
-        Ui.body(root, "Last location: ${Prefs.lastLocationText(this)}")
-        Ui.button(root, "SOS — Share My Location") {
+        // ---- SOS ----
+        val sos = Ui.card(root)
+        Ui.section(sos, "🆘  Emergency")
+        Ui.body(sos, "In danger? Tap SOS and send your location to a parent or trusted person.",
+            Ui.MUTED)
+        Ui.button(sos, "🆘  SOS — Share My Location", 2) {
             Prefs.log(this, "SOS", "SOS pressed. Last location: ${Prefs.lastLocationText(this)}")
+            Ui.toast(this, "🆘 SOS ready — choose who to send it to")
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "SOS from Family Safety. My location: ${Prefs.lastLocationText(this@ChildSetupActivity)}"
-                )
+                putExtra(Intent.EXTRA_TEXT,
+                    "SOS! I need help. My location: ${Prefs.lastLocationText(this@ChildSetupActivity)}")
             }
             startActivity(Intent.createChooser(share, "Send SOS"))
         }
     }
 
+    private fun checklistRow(parent: LinearLayout, number: Int, item: PermissionStatus.Item) {
+        val ctx = parent.context
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(ctx, 10), 0, Ui.dp(ctx, 10))
+        }
+        // status circle
+        val badge = android.widget.TextView(ctx).apply {
+            text = if (item.ok) "✓" else "!"
+            textSize = 17f; gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(android.graphics.Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (item.ok) Ui.GREEN else Ui.RED)
+            }
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 38), Ui.dp(ctx, 38))
+                .apply { rightMargin = Ui.dp(ctx, 12) }
+        }
+        row.addView(badge)
+
+        val texts = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        texts.addView(android.widget.TextView(ctx).apply {
+            text = "$number. ${item.title}"
+            textSize = 16f; setTextColor(Ui.TEXT)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        texts.addView(android.widget.TextView(ctx).apply {
+            text = item.desc; textSize = 13f; setTextColor(Ui.MUTED)
+            setLineSpacing(0f, 1.12f)
+        })
+        val chipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        Ui.chip(chipRow, if (item.ok) "● ON" else "● ACTION NEEDED",
+            if (item.ok) Ui.ChipState.ON else Ui.ChipState.OFF)
+        texts.addView(chipRow)
+        row.addView(texts)
+        parent.addView(row)
+
+        if (!item.ok) {
+            Ui.button(parent, actionLabel(item.key), 1) { openFix(item.key) }
+        }
+        Ui.divider(parent)
+    }
+
+    private fun actionLabel(key: String): String = when (key) {
+        "accessibility" -> "Open Accessibility Settings"
+        "usage" -> "Open Usage Access Settings"
+        "overlay" -> "Allow Display Over Apps"
+        "admin" -> "Activate Device Admin"
+        "location_perm" -> "Allow Location Permission"
+        "notifications" -> "Allow Notifications"
+        "battery" -> "Allow Background Running"
+        "vpn" -> "▶ Start Website Filter"
+        "location_service" -> "▶ Start Location Service"
+        else -> "Fix Now"
+    }
+
+    private fun openFix(key: String) {
+        when (key) {
+            "accessibility" -> {
+                Ui.toast(this, "Find 'Family Safety Guard' and turn it ON")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            "usage" -> {
+                Ui.toast(this, "Find Family Safety and allow Usage Access")
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
+            "overlay" -> startActivity(Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            "admin" -> {
+                val admin = ComponentName(this, DeviceAdminReceiver::class.java)
+                startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Prevents uninstall without the parent.")
+                })
+            }
+            "location_perm" -> ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION), 100)
+            "notifications" -> {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    ActivityCompat.requestPermissions(
+                        this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+                } else {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+            }
+            "battery" -> try {
+                startActivity(Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            "vpn" -> startVpn()
+            "location_service" -> {
+                if (!PermissionStatus.locationOn(this)) {
+                    Ui.toast(this, "⚠ Allow Location permission first")
+                } else {
+                    ContextCompat.startForegroundService(
+                        this, Intent(this, LocationService::class.java))
+                    Ui.toast(this, "✅ Location service started")
+                    root.postDelayed({ render() }, 600)
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        Ui.toast(this, if (granted) "✅ Permission allowed"
+            else "⚠ Permission not allowed — protection stays incomplete")
+        render()
+    }
+
     private fun startVpn() {
         val prepare = VpnService.prepare(this)
         if (prepare != null) {
+            Ui.toast(this, "Tap OK to allow the website filter")
             @Suppress("DEPRECATION")
             startActivityForResult(prepare, 200)
         } else {
             startService(Intent(this, DnsVpnService::class.java))
-            Toast.makeText(this, "Website filter started", Toast.LENGTH_SHORT).show()
+            Ui.toast(this, "✅ Website filter started")
+            root.postDelayed({ render() }, 800)
         }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 200 && resultCode == RESULT_OK) {
-            startService(Intent(this, DnsVpnService::class.java))
+        if (requestCode == 200) {
+            if (resultCode == RESULT_OK) {
+                startService(Intent(this, DnsVpnService::class.java))
+                Ui.toast(this, "✅ Website filter started")
+            } else {
+                Ui.toast(this, "⚠ Website filter not allowed — sites stay unfiltered")
+                Prefs.log(this, "VPN_DENIED", "Parent/child declined VPN consent")
+            }
+            root.postDelayed({ render() }, 800)
         }
     }
 
