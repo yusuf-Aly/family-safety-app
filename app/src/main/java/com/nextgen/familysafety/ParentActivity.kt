@@ -107,6 +107,13 @@ class ParentActivity : Activity() {
         val rules = Ui.card(root)
         Ui.section(rules, "🛡  Safety Rules")
         Ui.body(rules, "Changes save immediately on this phone.", Ui.MUTED, 13f)
+        Ui.switchRow(rules, "🔴 Block social media NOW",
+            "Instant lock: Instagram, Facebook, X and Snapchat will not open until you turn this off.",
+            Prefs.blockNow(this)) {
+            Prefs.putBoolean(this, "block_now", it)
+            Ui.toast(this, if (it) "🔴 Social media BLOCKED now" else "Social media unblocked")
+            render()
+        }
         Ui.switchRow(rules, "Night lock",
             "Social apps locked at night (${Prefs.fmtTime(Prefs.nightStartMin(this))} – ${Prefs.fmtTime(Prefs.nightEndMin(this))}).",
             Prefs.nightLock(this)) {
@@ -121,7 +128,7 @@ class ParentActivity : Activity() {
             Ui.toast(this, if (it) "Reels-only night mode ON" else "Reels-only night mode OFF")
         }
         Ui.switchRow(rules, "Instagram DM lock",
-            "Blocks the message section during lock times.",
+            "Blocks the message section whenever this is ON. Reels stay open.",
             Prefs.dmLock(this)) {
             Prefs.putBoolean(this, "dm_lock", it)
             Ui.toast(this, if (it) "DM lock ON" else "DM lock OFF")
