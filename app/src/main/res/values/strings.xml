@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Family Safety</string>
+    <string name="accessibility_label">Family Safety Guard</string>
+    <string name="accessibility_description">Transparent parental control: detects blocked apps and Instagram DM/story/call screens during lock times. It does not read or record message content.</string>
+</resources>
