@@ -1,0 +1,113 @@
+package com.nextgen.familysafety
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Transparent guard.
+ * - Blocks social apps during lock schedule / daily limit.
+ * - Best-effort Instagram DM / story / call screen detection using ONLY
+ *   fixed UI labels (e.g. "Direct", "Your story"). Message text is never
+ *   read, stored, or sent anywhere.
+ * - Guards Settings screens for this app's uninstall/permission changes.
+ */
+class FamilyAccessibilityService : AccessibilityService() {
+
+    private var lastBlockAt = 0L
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == packageName) return
+
+        // 1) Social app fully blocked?
+        if (pkg in Rules.SOCIAL_PACKAGES && Rules.socialFullyBlocked(this)) {
+            block("Social media is locked right now (night lock or daily limit).", pkg)
+            return
+        }
+
+        // 2) Instagram section locks (DM / story / call), best-effort UI labels.
+        if (pkg == Rules.INSTAGRAM) {
+            val night = Prefs.nightLock(this) && Rules.isNight(this)
+            val dmLocked = Prefs.dmLock(this) && (night || Rules.dailyLimitReached(this))
+            if (dmLocked && screenHasAny(DM_LABELS)) {
+                goBack("INSTAGRAM_DM_BLOCKED"); return
+            }
+            if (Prefs.storyLock(this) && screenHasAny(STORY_LABELS)) {
+                goBack("INSTAGRAM_STORY_BLOCKED"); return
+            }
+            if (Prefs.callLock(this) && screenHasAny(CALL_LABELS)) {
+                goBack("INSTAGRAM_CALL_BLOCKED"); return
+            }
+        }
+
+        // 3) Settings guard: own app uninstall / permission screens.
+        if (pkg == "com.android.settings" || pkg.contains("packageinstaller")) {
+            if (screenHasAny(listOf("Family Safety")) &&
+                screenHasAny(listOf("Uninstall", "Force stop", "Permissions", "Accessibility"))
+            ) {
+                Prefs.log(this, "TAMPER_ATTEMPT", "Settings screen for Family Safety opened")
+                block("Family Safety settings need the Parent PIN.", pkg)
+            }
+        }
+    }
+
+    private fun block(reason: String, pkg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 1500) return
+        lastBlockAt = now
+        Prefs.log(this, "APP_BLOCKED", "$pkg blocked")
+        startActivity(Intent(this, LockActivity::class.java).apply {
+            putExtra("reason", reason)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        })
+    }
+
+    private fun goBack(type: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 1500) return
+        lastBlockAt = now
+        Prefs.log(this, type, "Instagram section blocked")
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    /** Checks only for fixed UI labels; returns boolean, stores nothing. */
+    private fun screenHasAny(labels: List<String>): Boolean {
+        val rootNode = rootInActiveWindow ?: return false
+        return try {
+            containsLabel(rootNode, labels, 0)
+        } catch (e: Exception) {
+            false
+        } finally {
+            @Suppress("DEPRECATION") rootNode.recycle()
+        }
+    }
+
+    private fun containsLabel(node: AccessibilityNodeInfo, labels: List<String>, depth: Int): Boolean {
+        if (depth > 12) return false
+        val text = node.text?.toString()
+        val desc = node.contentDescription?.toString()
+        for (label in labels) {
+            if (text.equals(label, ignoreCase = true) || desc.equals(label, ignoreCase = true)) {
+                return true
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = containsLabel(child, labels, depth + 1)
+            @Suppress("DEPRECATION") child.recycle()
+            if (found) return true
+        }
+        return false
+    }
+
+    override fun onInterrupt() {}
+
+    companion object {
+        private val DM_LABELS = listOf("Direct", "Messages", "Message", "Send message")
+        private val STORY_LABELS = listOf("Your story", "Add to story", "Story")
+        private val CALL_LABELS = listOf("Video call", "Audio call", "Call", "Calling")
+    }
+}
