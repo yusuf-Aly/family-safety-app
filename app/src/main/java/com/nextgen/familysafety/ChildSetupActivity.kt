@@ -46,6 +46,38 @@ class ChildSetupActivity : Activity() {
             else "⚠ Protection incomplete — $left step${if (left == 1) "" else "s"} left ($done/${items.size} done)",
             left == 0)
 
+        // ---- Parent unlock for Settings screens ----
+        val unlockCard = Ui.card(root)
+        Ui.section(unlockCard, "🔐  Parent Unlock")
+        when {
+            Prefs.parentUnlockActive(this) -> Ui.body(unlockCard,
+                "✓ Settings are unlocked for a few minutes. Finish the steps below now.",
+                Ui.GREEN, 14f)
+            Prefs.hasPin(this) -> {
+                Ui.body(unlockCard, "Enter the Parent PIN before opening permission/" +
+                    "admin screens, otherwise the guard will send you to the lock screen.",
+                    Ui.MUTED, 14f)
+                val pin = Ui.input(unlockCard, "Enter Parent PIN", numericPin = true)
+                val error = Ui.body(unlockCard, "", Ui.RED, 14f)
+                Ui.button(unlockCard, "🔓  Unlock Settings (10 min)") {
+                    if (Prefs.checkPin(this, pin.text.toString().trim())) {
+                        Prefs.grantParentUnlock(this, 10)
+                        Prefs.log(this, "PARENT_UNLOCK", "Parent unlocked in Child Setup")
+                        Ui.toast(this, "✅ Settings unlocked for 10 minutes")
+                        render()
+                    } else {
+                        pin.text.clear()
+                        error.text = "⚠ Wrong PIN. Please try again."
+                        Prefs.log(this, "PIN_WRONG", "Wrong parent PIN in Child Setup")
+                        Ui.toast(this, "❌ Wrong PIN")
+                    }
+                }
+            }
+            else -> Ui.body(unlockCard,
+                "No Parent PIN yet — first-time setup is open. Create the PIN in " +
+                    "the Parent Dashboard when setup is done.", Ui.MUTED, 14f)
+        }
+
         // ---- Pairing ----
         val pair = Ui.card(root)
         Ui.section(pair, "🔗  Pair This Phone")
@@ -222,6 +254,17 @@ class ChildSetupActivity : Activity() {
     }
 
     private fun openFix(key: String) {
+        // Settings screens are guarded: parent must unlock with PIN first,
+        // otherwise the guard redirects to the lock screen in a loop.
+        val settingsKeys = setOf("accessibility", "usage", "overlay", "admin", "battery")
+        if (key in settingsKeys) {
+            if (Prefs.hasPin(this) && !Prefs.parentUnlockActive(this)) {
+                Ui.toast(this, "🔐 Pehle upar Parent PIN se Unlock karo, phir ye step khulega")
+                Prefs.log(this, "SETUP_BLOCKED_NO_PIN", "Setup step $key opened without parent unlock")
+                return
+            }
+            if (!Prefs.hasPin(this)) Prefs.grantParentUnlock(this, 10)
+        }
         when (key) {
             "accessibility" -> {
                 Ui.toast(this, "Find 'Family Safety Guard' and turn it ON")

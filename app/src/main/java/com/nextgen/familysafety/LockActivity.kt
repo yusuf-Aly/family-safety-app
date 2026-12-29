@@ -23,6 +23,38 @@ class LockActivity : Activity() {
         Ui.statRow(card, "Social minutes today",
             "${Rules.socialMinutesToday(this)} / ${Prefs.dailyLimitMinutes(this)} min")
 
+        // Parent escape hatch: correct PIN opens a 10-minute window where
+        // Settings/setup screens are reachable again. No PIN = stays locked.
+        val parentCard = Ui.card(root)
+        Ui.section(parentCard, "👨‍👩‍👧  Parent?")
+        if (Prefs.hasPin(this)) {
+            Ui.body(parentCard, "Enter your Parent PIN to open setup/settings " +
+                "for 10 minutes.", Ui.MUTED, 14f)
+            val pin = Ui.input(parentCard, "Enter Parent PIN", numericPin = true)
+            val error = Ui.body(parentCard, "", Ui.RED, 14f)
+            Ui.button(parentCard, "🔓  Parent Unlock (10 min)") {
+                if (Prefs.checkPin(this, pin.text.toString().trim())) {
+                    Prefs.grantParentUnlock(this, 10)
+                    Prefs.log(this, "PARENT_UNLOCK", "Parent unlocked from lock screen")
+                    Ui.toast(this, "✅ Unlocked for 10 minutes")
+                    startActivity(Intent(this, ChildSetupActivity::class.java))
+                    finish()
+                } else {
+                    pin.text.clear()
+                    error.text = "⚠ Wrong PIN. Please try again."
+                    Prefs.log(this, "PIN_WRONG", "Wrong parent PIN on lock screen")
+                    Ui.toast(this, "❌ Wrong PIN")
+                }
+            }
+        } else {
+            Ui.body(parentCard, "No Parent PIN is set yet, so setup is still open.", Ui.MUTED, 14f)
+            Ui.button(parentCard, "⚙  Open Setup") {
+                Prefs.grantParentUnlock(this, 10)
+                startActivity(Intent(this, ChildSetupActivity::class.java))
+                finish()
+            }
+        }
+
         Ui.button(root, "🏠  Go Home") {
             startActivity(Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)

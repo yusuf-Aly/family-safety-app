@@ -64,6 +64,7 @@ class ParentActivity : Activity() {
                 }
                 else -> {
                     Prefs.setPin(this, a)
+                    Prefs.grantParentUnlock(this, 10)
                     unlocked = true
                     Prefs.log(this, "PIN_CREATED", "Parent PIN created")
                     Ui.toast(this, "✅ Parent PIN created")
@@ -82,6 +83,7 @@ class ParentActivity : Activity() {
         val error = Ui.body(card, "", Ui.RED, 14f)
         Ui.button(card, "Unlock Dashboard") {
             if (Prefs.checkPin(this, pin.text.toString().trim())) {
+                Prefs.grantParentUnlock(this, 10)
                 unlocked = true
                 Ui.toast(this, "✅ Welcome back")
                 render()
@@ -267,6 +269,7 @@ class ParentActivity : Activity() {
             "Until then, rules and reports live on this phone.", Ui.MUTED, 13f)
 
         Ui.button(root, "🔒 Lock Dashboard", 1) {
+            Prefs.clearParentUnlock(this)
             unlocked = false
             Ui.toast(this, "Dashboard locked")
             render()

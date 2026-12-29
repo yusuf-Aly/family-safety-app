@@ -17,6 +17,13 @@ class FamilyAccessibilityService : AccessibilityService() {
 
     private var lastBlockAt = 0L
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        // Grace window after switching the guard ON, so returning from
+        // Accessibility settings does not loop straight to the lock screen.
+        Prefs.grantParentUnlock(this, 3)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
@@ -47,9 +54,22 @@ class FamilyAccessibilityService : AccessibilityService() {
         }
 
         // 3) Settings guard: own app uninstall / permission screens.
-        if (pkg == "com.android.settings" || pkg.contains("packageinstaller")) {
-            if (screenHasAny(listOf("Family Safety")) &&
-                screenHasAny(listOf("Uninstall", "Force stop", "Permissions", "Accessibility"))
+        // Parent PIN unlock window (lock screen / dashboard / setup, or the
+        // short grace after activating Admin/Accessibility) keeps Settings
+        // reachable so setup can finish. Without the PIN it stays locked.
+        if ((pkg == "com.android.settings" || pkg.contains("packageinstaller")) &&
+            !Prefs.parentUnlockActive(this)
+        ) {
+            // Activation screens must stay reachable while that protection
+            // is still OFF — blocking them made setup impossible.
+            val activatingAdmin = !PermissionStatus.deviceAdminOn(this) &&
+                screenHasAny(listOf("Activate this device admin", "Activate"))
+            val enablingAccessibility = !PermissionStatus.accessibilityOn(this) &&
+                screenHasAny(listOf("Family Safety Guard"))
+            if (!activatingAdmin && !enablingAccessibility &&
+                screenHasAny(listOf("Family Safety")) &&
+                screenHasAny(listOf("Uninstall", "Force stop", "Deactivate",
+                    "Permissions", "Accessibility"))
             ) {
                 Prefs.log(this, "TAMPER_ATTEMPT", "Settings screen for Family Safety opened")
                 block("Family Safety settings need the Parent PIN.", pkg)

@@ -49,6 +49,24 @@ object Prefs {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    // ---- Parent unlock window ----
+    // After the parent enters the PIN (lock screen / dashboard / setup),
+    // Settings screens for this app stay reachable for a few minutes so
+    // setup can finish without the guard redirecting in a loop.
+    // Without the PIN the guard stays fully active.
+    fun grantParentUnlock(ctx: Context, minutes: Int = 10) {
+        sp(ctx).edit()
+            .putLong("parent_unlock_until", System.currentTimeMillis() + minutes * 60_000L)
+            .apply()
+    }
+
+    fun parentUnlockActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < sp(ctx).getLong("parent_unlock_until", 0L)
+
+    fun clearParentUnlock(ctx: Context) {
+        sp(ctx).edit().putLong("parent_unlock_until", 0L).apply()
+    }
+
     // ---- Rules (defaults) ----
     fun nightLock(ctx: Context) = getBoolean(ctx, "night_lock", true)
     fun blockNow(ctx: Context) = getBoolean(ctx, "block_now", false)
