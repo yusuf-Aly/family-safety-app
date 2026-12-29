@@ -122,11 +122,17 @@ class ChildSetupActivity : Activity() {
         val test = Ui.card(root)
         Ui.section(test, "🧪  Test Protection")
         Ui.button(test, "Test Instagram Block", 1) {
-            val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
-            if (launch != null) {
-                Ui.toast(this, "Opening Instagram — lock should appear if rules are active")
-                startActivity(launch)
-            } else Ui.toast(this, "⚠ Instagram is not installed on this phone")
+            if (!PermissionStatus.accessibilityOn(this)) {
+                Ui.toast(this, "⚠ Accessibility Guard is OFF — turn ON step 1 first, then test")
+                try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
+            } else {
+                Prefs.putBoolean(this, "block_now", true)
+                val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
+                if (launch != null) {
+                    Ui.toast(this, "🔴 Block NOW is ON — opening Instagram, lock must appear")
+                    startActivity(launch)
+                } else Ui.toast(this, "⚠ Instagram is not installed on this phone")
+            }
         }
         Ui.button(test, "Test Website Filter (instagram.com)", 1) {
             try {
