@@ -1,69 +1,283 @@
 package com.nextgen.familysafety
 
 import android.app.Activity
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 
 class ParentActivity : Activity() {
+
+    private lateinit var root: LinearLayout
+    private var unlocked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = Ui.screen(this)
-        Ui.title(root, "Parent Dashboard")
-
-        if (Prefs.hasPin(this)) {
-            val pin = Ui.input(root, "Enter Parent PIN", numeric = true)
-            Ui.body(root, "Enter PIN, then tap Unlock to change rules.")
-            Ui.button(root, "Unlock") {
-                if (Prefs.checkPin(this, pin.text.toString().trim())) {
-                    Prefs.putBoolean(this, "parent_unlocked_session", true)
-                    recreate()
-                } else {
-                    Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show()
-                }
-            }
-            if (!Prefs.getBoolean(this, "parent_unlocked_session")) {
-                Ui.body(root, "Rules are locked until PIN is entered on this screen.")
-                return
-            }
-        } else {
-            Ui.body(root, "No Parent PIN set yet. Set it on the home screen first.")
-        }
-
-        Ui.body(root, "Rules (saved on this phone in v1; Firebase sync is a v2 TODO):")
-        Ui.check(root, "Night lock (23:00-06:00)", Prefs.nightLock(this)) {
-            Prefs.putBoolean(this, "night_lock", it)
-        }
-        Ui.check(root, "Reels-only at night (DM/story/call still blocked)", Prefs.reelsOnlyNight(this)) {
-            Prefs.putBoolean(this, "reels_only_night", it)
-        }
-        Ui.check(root, "Instagram DM lock", Prefs.dmLock(this)) {
-            Prefs.putBoolean(this, "dm_lock", it)
-        }
-        Ui.check(root, "Instagram Story lock", Prefs.storyLock(this)) {
-            Prefs.putBoolean(this, "story_lock", it)
-        }
-        Ui.check(root, "Instagram Call lock", Prefs.callLock(this)) {
-            Prefs.putBoolean(this, "call_lock", it)
-        }
-
-        val limit = Ui.input(root, "Daily social limit minutes (now ${Prefs.dailyLimitMinutes(this)})", numeric = true)
-        Ui.button(root, "Save Daily Limit") {
-            val v = limit.text.toString().toIntOrNull()
-            if (v != null && v in 0..1440) {
-                Prefs.putInt(this, "daily_limit_min", v)
-                Toast.makeText(this, "Saved: $v minutes", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        Ui.body(root, "Social minutes today: ${Rules.socialMinutesToday(this)}")
-        Ui.body(root, "Last location: ${Prefs.lastLocationText(this)}")
-        Ui.body(root, "--- Activity / blocked attempts ---\n${Prefs.logText(this)}")
-        Ui.body(root, "--- Website domains (names only) ---\n${Prefs.domainLogText(this)}")
-        Ui.body(root, "--- Queued alerts (Firebase sync TODO) ---\n${SyncStub.queuedAlerts(this)}")
+        root = Ui.screen(this)
     }
 
-    override fun onDestroy() {
-        if (isFinishing) Prefs.putBoolean(this, "parent_unlocked_session", false)
-        super.onDestroy()
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Re-lock when leaving the dashboard.
+        if (!isChangingConfigurations) unlocked = false
+    }
+
+    private fun render() {
+        root.removeAllViews()
+        Ui.header(root, "Parent Dashboard",
+            "Rules, limits and the safety report for your child's phone.")
+        when {
+            !Prefs.hasPin(this) -> renderCreatePin()
+            !unlocked -> renderUnlock()
+            else -> renderDashboard()
+        }
+    }
+
+    private fun renderCreatePin() {
+        val card = Ui.card(root)
+        Ui.section(card, "🔐  Create Parent PIN")
+        Ui.body(card, "First time here. Create a 4–6 digit PIN. Only you should know it — " +
+            "it protects rules, settings and uninstall.", Ui.MUTED)
+        val pin1 = Ui.input(card, "New PIN (4–6 digits)", numericPin = true)
+        val pin2 = Ui.input(card, "Confirm PIN", numericPin = true)
+        val error = Ui.body(card, "", Ui.RED, 14f)
+        Ui.button(card, "Create PIN & Open Dashboard") {
+            val a = pin1.text.toString().trim()
+            val b = pin2.text.toString().trim()
+            when {
+                a.length !in 4..6 -> {
+                    error.text = "⚠ PIN must be 4 to 6 digits."
+                    Ui.toast(this, "PIN must be 4 to 6 digits")
+                }
+                a != b -> {
+                    error.text = "⚠ Both PINs do not match. Try again."
+                    Ui.toast(this, "PINs do not match")
+                }
+                else -> {
+                    Prefs.setPin(this, a)
+                    unlocked = true
+                    Prefs.log(this, "PIN_CREATED", "Parent PIN created")
+                    Ui.toast(this, "✅ Parent PIN created")
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun renderUnlock() {
+        val card = Ui.card(root)
+        Ui.section(card, "🔒  Dashboard Locked")
+        Ui.body(card, "Enter your Parent PIN to see rules and the report. " +
+            "Nothing is shown before unlocking.", Ui.MUTED)
+        val pin = Ui.input(card, "Enter Parent PIN", numericPin = true)
+        val error = Ui.body(card, "", Ui.RED, 14f)
+        Ui.button(card, "Unlock Dashboard") {
+            if (Prefs.checkPin(this, pin.text.toString().trim())) {
+                unlocked = true
+                Ui.toast(this, "✅ Welcome back")
+                render()
+            } else {
+                pin.text.clear()
+                error.text = "⚠ Wrong PIN. Please try again."
+                Prefs.log(this, "PIN_WRONG", "Wrong parent PIN entered")
+                Ui.toast(this, "❌ Wrong PIN")
+            }
+        }
+    }
+
+    private fun renderDashboard() {
+        // ---- Status ----
+        val done = PermissionStatus.doneCount(this)
+        val total = PermissionStatus.totalCount()
+        Ui.banner(root,
+            if (done == total) "✓ Protection is fully on ($done/$total steps)"
+            else "⚠ Protection incomplete — $done of $total steps done. Open Child Setup to finish.",
+            done == total)
+
+        // ---- Rules ----
+        val rules = Ui.card(root)
+        Ui.section(rules, "🛡  Safety Rules")
+        Ui.body(rules, "Changes save immediately on this phone.", Ui.MUTED, 13f)
+        Ui.switchRow(rules, "Night lock",
+            "Social apps locked at night (${Prefs.fmtTime(Prefs.nightStartMin(this))} – ${Prefs.fmtTime(Prefs.nightEndMin(this))}).",
+            Prefs.nightLock(this)) {
+            Prefs.putBoolean(this, "night_lock", it)
+            Ui.toast(this, if (it) "Night lock ON" else "Night lock OFF")
+            render()
+        }
+        Ui.switchRow(rules, "Reels-only at night",
+            "At night Instagram opens for Reels only; DM, story and calls stay blocked.",
+            Prefs.reelsOnlyNight(this)) {
+            Prefs.putBoolean(this, "reels_only_night", it)
+            Ui.toast(this, if (it) "Reels-only night mode ON" else "Reels-only night mode OFF")
+        }
+        Ui.switchRow(rules, "Instagram DM lock",
+            "Blocks the message section during lock times.",
+            Prefs.dmLock(this)) {
+            Prefs.putBoolean(this, "dm_lock", it)
+            Ui.toast(this, if (it) "DM lock ON" else "DM lock OFF")
+        }
+        Ui.switchRow(rules, "Instagram Story lock",
+            "Blocks story viewing/creation screens.",
+            Prefs.storyLock(this)) {
+            Prefs.putBoolean(this, "story_lock", it)
+            Ui.toast(this, if (it) "Story lock ON" else "Story lock OFF")
+        }
+        Ui.switchRow(rules, "Instagram Call lock",
+            "Blocks Instagram audio/video call screens.",
+            Prefs.callLock(this)) {
+            Prefs.putBoolean(this, "call_lock", it)
+            Ui.toast(this, if (it) "Call lock ON" else "Call lock OFF")
+        }
+
+        // Night times
+        Ui.body(rules, "Night lock time", Ui.TEXT, 15f)
+        val timeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val startBtn = Ui.button(timeRow, "Starts ${Prefs.fmtTime(Prefs.nightStartMin(this))}", 1) {
+            pickTime(Prefs.nightStartMin(this)) { mins ->
+                Prefs.setNightStartMin(this, mins)
+                Ui.toast(this, "Night lock starts at ${Prefs.fmtTime(mins)}")
+                render()
+            }
+        }
+        startBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { rightMargin = Ui.dp(this@ParentActivity, 8) }
+        val endBtn = Ui.button(timeRow, "Ends ${Prefs.fmtTime(Prefs.nightEndMin(this))}", 1) {
+            pickTime(Prefs.nightEndMin(this)) { mins ->
+                Prefs.setNightEndMin(this, mins)
+                Ui.toast(this, "Night lock ends at ${Prefs.fmtTime(mins)}")
+                render()
+            }
+        }
+        endBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { leftMargin = Ui.dp(this@ParentActivity, 8) }
+        rules.addView(timeRow)
+
+        // Daily limit stepper + slider
+        Ui.body(rules, "Daily social-media limit", Ui.TEXT, 15f)
+        val limitLabel = TextView(this).apply {
+            text = "${Prefs.dailyLimitMinutes(this@ParentActivity)} minutes / day"
+            textSize = 22f; setTextColor(Ui.NAVY)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, Ui.dp(this@ParentActivity, 6), 0, Ui.dp(this@ParentActivity, 2))
+        }
+        rules.addView(limitLabel)
+        val slider = SeekBar(this).apply {
+            max = 16 // 0..240 in 15-min steps
+            progress = (Prefs.dailyLimitMinutes(this@ParentActivity) / 15).coerceIn(0, 16)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    limitLabel.text = "${p * 15} minutes / day"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    val v = (sb?.progress ?: 0) * 15
+                    Prefs.putInt(this@ParentActivity, "daily_limit_min", v)
+                    Ui.toast(this@ParentActivity, "✅ Daily limit saved: $v minutes")
+                }
+            })
+        }
+        rules.addView(slider)
+        val stepRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val minus = Ui.button(stepRow, "− 15 min", 1) {
+            val v = (Prefs.dailyLimitMinutes(this) - 15).coerceAtLeast(0)
+            Prefs.putInt(this, "daily_limit_min", v)
+            Ui.toast(this, "Daily limit: $v minutes")
+            render()
+        }
+        minus.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { rightMargin = Ui.dp(this, 8) }
+        val plus = Ui.button(stepRow, "+ 15 min", 1) {
+            val v = (Prefs.dailyLimitMinutes(this) + 15).coerceAtMost(1440)
+            Prefs.putInt(this, "daily_limit_min", v)
+            Ui.toast(this, "Daily limit: $v minutes")
+            render()
+        }
+        plus.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { leftMargin = Ui.dp(this, 8) }
+        rules.addView(stepRow)
+
+        Ui.button(rules, "💾  Save All Rules") {
+            Prefs.log(this, "RULES_SAVED",
+                "Night ${Prefs.fmtTime(Prefs.nightStartMin(this))}-${Prefs.fmtTime(Prefs.nightEndMin(this))}, " +
+                    "limit ${Prefs.dailyLimitMinutes(this)}m")
+            Ui.toast(this, "✅ All rules saved")
+            render()
+        }
+
+        // ---- Test ----
+        val test = Ui.card(root)
+        Ui.section(test, "🧪  Test Protection")
+        Ui.body(test, "Check blocking with your own eyes. If lock time/limit is not active, " +
+            "Instagram will open normally — that is expected.", Ui.MUTED, 14f)
+        Ui.button(test, "Test Instagram Block", 1) { openInstagram() }
+        Ui.button(test, "Test Website Filter (instagram.com)", 1) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com")))
+                Ui.toast(this, "Opening browser — site should not load if filter is ON")
+            } catch (e: Exception) {
+                Ui.toast(this, "⚠ No browser found on this phone")
+            }
+        }
+
+        // ---- Report ----
+        val report = Ui.card(root)
+        Ui.section(report, "📊  Today's Report")
+        Ui.statRow(report, "Social minutes today",
+            "${Rules.socialMinutesToday(this)} / ${Prefs.dailyLimitMinutes(this)} min")
+        Ui.statRow(report, "Night lock active now",
+            if (Prefs.nightLock(this) && Rules.isNight(this)) "Yes 🔒" else "No")
+        Ui.statRow(report, "Last location", Prefs.lastLocationText(this))
+        Ui.button(report, "↻ Refresh Report", 1) {
+            Ui.toast(this, "Report refreshed")
+            render()
+        }
+
+        val attempts = Ui.card(root)
+        Ui.section(attempts, "🚫  Activity & Blocked Attempts")
+        Ui.body(attempts, Prefs.logText(this), Ui.TEXT, 13f)
+
+        val domains = Ui.card(root)
+        Ui.section(domains, "🌐  Websites (names only)")
+        Ui.body(domains, "Domain names only — page content and searches are never stored.",
+            Ui.MUTED, 13f)
+        Ui.body(domains, Prefs.domainLogText(this), Ui.TEXT, 13f)
+
+        val alerts = Ui.card(root)
+        Ui.section(alerts, "🔔  Alerts")
+        Ui.body(alerts, SyncStub.queuedAlerts(this), Ui.TEXT, 13f)
+        Ui.body(alerts, "Remote sync to the parent phone arrives with the Firebase update. " +
+            "Until then, rules and reports live on this phone.", Ui.MUTED, 13f)
+
+        Ui.button(root, "🔒 Lock Dashboard", 1) {
+            unlocked = false
+            Ui.toast(this, "Dashboard locked")
+            render()
+        }
+    }
+
+    private fun pickTime(currentMin: Int, onPick: (Int) -> Unit) {
+        TimePickerDialog(this, { _, hour, minute -> onPick(hour * 60 + minute) },
+            currentMin / 60, currentMin % 60, false).show()
+    }
+
+    private fun openInstagram() {
+        val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
+        if (launch != null) {
+            Ui.toast(this, "Opening Instagram — lock screen should appear if rules are active")
+            startActivity(launch)
+        } else {
+            Ui.toast(this, "⚠ Instagram is not installed on this phone")
+        }
     }
 }
