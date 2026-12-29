@@ -1,0 +1,21 @@
+# Family Safety starter blocklist - one domain per line.
+# Suffix matching: instagram.com also blocks www.instagram.com.
+# Expand the adult section from a maintained public family-filter list before release.
+instagram.com
+cdninstagram.com
+facebook.com
+fb.com
+messenger.com
+twitter.com
+x.com
+threads.net
+snapchat.com
+tiktok.com
+pornhub.com
+xvideos.com
+xnxx.com
+xhamster.com
+redtube.com
+youporn.com
+brazzers.com
+onlyfans.com
