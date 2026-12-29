@@ -24,14 +24,14 @@ class FamilyAccessibilityService : AccessibilityService() {
 
         // 1) Social app fully blocked?
         if (pkg in Rules.SOCIAL_PACKAGES && Rules.socialFullyBlocked(this)) {
-            block("Social media is locked right now (night lock or daily limit).", pkg)
+            block("Social media is locked by parent rules right now.", pkg)
             return
         }
 
         // 2) Instagram section locks (DM / story / call), best-effort UI labels.
         if (pkg == Rules.INSTAGRAM) {
             val night = Prefs.nightLock(this) && Rules.isNight(this)
-            val dmLocked = Prefs.dmLock(this) && (night || Rules.dailyLimitReached(this))
+            val dmLocked = Prefs.dmLock(this)
             if (dmLocked && screenHasAny(DM_LABELS)) {
                 goBack("INSTAGRAM_DM_BLOCKED"); return
             }
