@@ -279,9 +279,15 @@ class ParentActivity : Activity() {
     }
 
     private fun openInstagram() {
+        if (!PermissionStatus.accessibilityOn(this)) {
+            Ui.toast(this, "⚠ Accessibility Guard is OFF — Instagram cannot be blocked. Turn it ON first.")
+            try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
+            return
+        }
+        Prefs.putBoolean(this, "block_now", true)
         val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
         if (launch != null) {
-            Ui.toast(this, "Opening Instagram — lock screen should appear if rules are active")
+            Ui.toast(this, "🔴 Block NOW is ON — opening Instagram, lock screen must appear")
             startActivity(launch)
         } else {
             Ui.toast(this, "⚠ Instagram is not installed on this phone")
