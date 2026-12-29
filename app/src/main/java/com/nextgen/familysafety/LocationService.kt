@@ -21,12 +21,33 @@ class LocationService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         createChannel()
         startForeground(1, buildNotification())
         startUpdates()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            isRunning = false
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                lm.removeUpdates(this)
+            } catch (e: Exception) { /* ignore */ }
+            Prefs.log(this, "LOCATION_SERVICE_OFF", "Location service stopped by parent")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        isRunning = true
+        startUpdates()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        super.onDestroy()
+    }
 
     private fun startUpdates() {
         if (!ChildSetupActivity.hasLocationPermission(this)) return
@@ -83,4 +104,9 @@ class LocationService : Service(), LocationListener {
             .setSmallIcon(android.R.drawable.ic_dialog_map)
             .setOngoing(true)
             .build()
+
+    companion object {
+        const val ACTION_STOP = "com.nextgen.familysafety.STOP_LOCATION"
+        @Volatile var isRunning: Boolean = false
+    }
 }
