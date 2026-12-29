@@ -24,6 +24,13 @@ class DnsVpnService : VpnService() {
     private val seenVisited = HashSet<String>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            running = false; isRunning = false
+            try { tun?.close() } catch (e: Exception) { /* ignore */ }
+            Prefs.log(this, "VPN_OFF", "Website filter stopped by parent")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (running) return START_STICKY
         val builder = Builder()
             .setSession("Family Safety Filter")
@@ -36,20 +43,21 @@ class DnsVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        running = true
+        running = true; isRunning = true
         Prefs.log(this, "VPN_ON", "Website filter started")
         thread(name = "dns-filter") { runLoop() }
         return START_STICKY
     }
 
     override fun onDestroy() {
-        running = false
+        running = false; isRunning = false
         try { tun?.close() } catch (e: Exception) { /* ignore */ }
         Prefs.log(this, "VPN_OFF", "Website filter stopped")
         super.onDestroy()
     }
 
     override fun onRevoke() {
+        running = false; isRunning = false
         Prefs.log(this, "VPN_REVOKED", "Website filter permission revoked")
         super.onRevoke()
     }
@@ -176,4 +184,9 @@ class DnsVpnService : VpnService() {
 
     private fun u16(data: ByteArray, offset: Int): Int =
         ((data[offset].toInt() and 0xFF) shl 8) or (data[offset + 1].toInt() and 0xFF)
+
+    companion object {
+        const val ACTION_STOP = "com.nextgen.familysafety.STOP_VPN"
+        @Volatile var isRunning: Boolean = false
+    }
 }
