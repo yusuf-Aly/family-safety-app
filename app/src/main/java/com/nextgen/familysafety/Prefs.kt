@@ -58,6 +58,12 @@ object Prefs {
     fun dailyLimitMinutes(ctx: Context) = getInt(ctx, "daily_limit_min", 60)
     fun nightStartHour(ctx: Context) = getInt(ctx, "night_start", 23)
     fun nightEndHour(ctx: Context) = getInt(ctx, "night_end", 6)
+    /** Minutes from midnight; falls back to the old hour-only values. */
+    fun nightStartMin(ctx: Context) = getInt(ctx, "night_start_min", nightStartHour(ctx) * 60)
+    fun nightEndMin(ctx: Context) = getInt(ctx, "night_end_min", nightEndHour(ctx) * 60)
+    fun setNightStartMin(ctx: Context, v: Int) { putInt(ctx, "night_start_min", v); putInt(ctx, "night_start", v / 60) }
+    fun setNightEndMin(ctx: Context, v: Int) { putInt(ctx, "night_end_min", v); putInt(ctx, "night_end", v / 60) }
+    fun fmtTime(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
 
     // ---- Logs: attempts, domains, alerts. Domain names only, no page content. ----
     fun log(ctx: Context, type: String, detail: String) {
