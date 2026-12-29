@@ -196,7 +196,7 @@ class ParentActivity : Activity() {
             render()
         }
         minus.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            .apply { rightMargin = Ui.dp(this, 8) }
+            .apply { rightMargin = Ui.dp(this@ParentActivity, 8) }
         val plus = Ui.button(stepRow, "+ 15 min", 1) {
             val v = (Prefs.dailyLimitMinutes(this) + 15).coerceAtMost(1440)
             Prefs.putInt(this, "daily_limit_min", v)
@@ -204,7 +204,7 @@ class ParentActivity : Activity() {
             render()
         }
         plus.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            .apply { leftMargin = Ui.dp(this, 8) }
+            .apply { leftMargin = Ui.dp(this@ParentActivity, 8) }
         rules.addView(stepRow)
 
         Ui.button(rules, "💾  Save All Rules") {
