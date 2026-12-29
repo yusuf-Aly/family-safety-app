@@ -32,7 +32,10 @@ class FamilyAccessibilityService : AccessibilityService() {
         if (pkg == Rules.INSTAGRAM) {
             val night = Prefs.nightLock(this) && Rules.isNight(this)
             val dmLocked = Prefs.dmLock(this)
-            if (dmLocked && screenHasAny(DM_LABELS)) {
+            val cls = event.className?.toString() ?: ""
+            val dmScreen = cls.contains("Direct", true) || cls.contains("Inbox", true) ||
+                cls.contains("Thread", true) || screenHasAny(DM_LABELS)
+            if (dmLocked && dmScreen) {
                 goBack("INSTAGRAM_DM_BLOCKED"); return
             }
             if (Prefs.storyLock(this) && screenHasAny(STORY_LABELS)) {
@@ -87,10 +90,14 @@ class FamilyAccessibilityService : AccessibilityService() {
 
     private fun containsLabel(node: AccessibilityNodeInfo, labels: List<String>, depth: Int): Boolean {
         if (depth > 12) return false
-        val text = node.text?.toString()
-        val desc = node.contentDescription?.toString()
+        val text = node.text?.toString() ?: ""
+        val desc = node.contentDescription?.toString() ?: ""
+        val viewId = node.viewIdResourceName ?: ""
         for (label in labels) {
-            if (text.equals(label, ignoreCase = true) || desc.equals(label, ignoreCase = true)) {
+            if (text.contains(label, ignoreCase = true) ||
+                desc.contains(label, ignoreCase = true) ||
+                viewId.contains(label.replace(" ", "_"), ignoreCase = true)
+            ) {
                 return true
             }
         }
@@ -106,7 +113,7 @@ class FamilyAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
-        private val DM_LABELS = listOf("Direct", "Messages", "Message", "Send message")
+        private val DM_LABELS = listOf("Direct messaging", "direct_inbox", "inbox", "message_thread", "thread_list", "Send message", "New message")
         private val STORY_LABELS = listOf("Your story", "Add to story", "Story")
         private val CALL_LABELS = listOf("Video call", "Audio call", "Call", "Calling")
     }
