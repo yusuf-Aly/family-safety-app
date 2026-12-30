@@ -14,7 +14,7 @@ import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 
-/** Foreground service: periodic location, stored locally. Geofence is a placeholder. */
+/** Foreground service: periodic location, stored locally + synced to parent (V3). */
 class LocationService : Service(), LocationListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -22,6 +22,7 @@ class LocationService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        Sync.startChildSync(this)
         createChannel()
         startForeground(1, buildNotification())
         startUpdates()
@@ -63,6 +64,7 @@ class LocationService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         Prefs.setLastLocation(this, location.latitude, location.longitude)
+        Sync.updateChildStatus(this, location.latitude, location.longitude) // throttled 2 min
         checkGeofencePlaceholder(location)
     }
 
