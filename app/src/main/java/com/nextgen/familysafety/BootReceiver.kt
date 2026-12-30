@@ -13,8 +13,12 @@ class BootReceiver : BroadcastReceiver() {
             ContextCompat.startForegroundService(
                 context, Intent(context, LocationService::class.java)
             )
-            // VPN needs user consent after reboot on some devices; parent re-starts
-            // it from Child Setup if Android does not restore it automatically.
+            // Restart website filter if VPN consent is still granted.
+            try {
+                if (android.net.VpnService.prepare(context) == null) {
+                    context.startService(Intent(context, DnsVpnService::class.java))
+                }
+            } catch (e: Exception) { /* parent can restart from Child Setup */ }
         }
     }
 }
