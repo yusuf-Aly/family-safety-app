@@ -1,4 +1,33 @@
-# Family Safety — Transparent Parental Control (v2)
+# Family Safety — Transparent Parental Control (v3)
+
+## What's new in v3 (Firebase remote sync)
+
+- **Real pairing:** Parent Dashboard → Remote Pairing → "Create pairing
+  code" shows a 6-digit code. Enter it in Child Setup on the child's
+  phone; wrong codes are rejected with a clear error.
+- **Live remote rules:** every parent toggle / slider / time change pushes
+  to Firestore and is applied on the child phone immediately via a
+  snapshot listener (Block NOW, night lock + times, reels-only, DM /
+  story / call locks, daily limit). "Push Rules to Child Phone" button
+  re-sends on demand.
+- **Child alerts + status:** blocked attempts and safety events from the
+  child phone appear in the parent dashboard (latest 10), with child
+  last-seen, location, social minutes today and protection steps done
+  (status updates throttled to every 2 minutes).
+- Firebase project `webdat-10b4c`, free Spark plan, Anonymous Auth +
+  Firestore (asia-south1). Initialized manually with `FirebaseOptions`
+  in `Sync.kt` — **no `google-services.json` or plugin needed**.
+- Offline-safe: if Firebase is unreachable, both phones keep working
+  from local rules/reports exactly like v2.
+- Still visible/transparent; still no chat/message/notification content
+  reading or recording. Only rules, alert types, location and usage
+  minutes are synced.
+- Honest limits: no FCM push yet, so live sync needs the app process
+  alive on the child phone (the foreground location service normally
+  keeps it alive; rules also re-apply on app open/boot). Firestore rules
+  currently allow any authenticated (anonymous) user — the random
+  familyId + pairing code secrecy is what protects a family, so do not
+  share pairing codes publicly.
 
 ## What's new in v2 (UI + live status)
 
@@ -35,7 +64,7 @@ does **not** read or record chats, messages, or notification content.
 ## What v1 does
 
 **Child phone**
-- Pairing code entry (local placeholder until Firebase sync in v2)
+- Pairing code entry (real Firebase pairing since v3)
 - Permission checklist: Accessibility, Usage Access, Overlay, Device Admin,
   Notifications, Location, Battery exemption
 - Blocks Instagram / Facebook / X / Twitter / Threads / Snapchat during
@@ -68,20 +97,21 @@ does **not** read or record chats, messages, or notification content.
 No Android Studio needed. Debug APK is for family testing; sign a release
 build before wider distribution.
 
-## Firebase (optional, v2 sync)
+## Firebase (v3 remote sync)
 
-The app compiles and runs **without** `google-services.json`.
-When ready for parent↔child sync (rules, alerts, location, instant commands):
+Already configured — nothing to set up. The app initializes Firebase
+manually in `Sync.kt` (project `webdat-10b4c`, Spark/free, Anonymous
+Auth, Firestore in asia-south1). Firestore layout:
 
-1. Firebase Console → create project → Add Android app →
-   package name **`com.nextgen.familysafety`**.
-2. Download `google-services.json`, place it in `app/`
-   (it is git-ignored — do not commit it to a public repo).
-3. Add the google-services Gradle plugin + Firebase BOM dependencies.
-4. Implement `SyncStub.kt` (Auth + Firestore + FCM). TODOs are marked there.
+- `pairing/{code}` → `{ familyId, createdAt }`
+- `families/{familyId}` → family doc
+- `families/{familyId}/rules/current` → rule fields
+- `families/{familyId}/status/childStatus` → last seen/location/usage
+- `families/{familyId}/alerts/{id}` → `{ type, detail, timeMillis }`
 
-Firebase free (Spark) plan is enough for one family. No payment to
-Android/WhatsApp is involved.
+No billing is enabled. If you fork this, create your own Firebase
+project, enable Anonymous Auth + Firestore, and replace the config
+values at the top of `Sync.kt`.
 
 ## Setup on the child's phone (parent does this, child present)
 
@@ -89,7 +119,9 @@ Android/WhatsApp is involved.
    apps — go to Settings → Apps → Family Safety → ⋮ → **Allow restricted
    settings**, then enable Accessibility.
 2. Open app → set Parent PIN → "This is the Child's Phone".
-3. Enter pairing code, then complete the 8-step permission checklist.
+3. Parent phone: Parent Dashboard → Remote Pairing → Create pairing code.
+   Child phone: enter that code in Child Setup, then complete the
+   9-step permission checklist.
 4. Keep the parent's Google account as the phone's main account so a
    factory reset hits FRP lock and the phone stays unusable until the
    parent signs in.
