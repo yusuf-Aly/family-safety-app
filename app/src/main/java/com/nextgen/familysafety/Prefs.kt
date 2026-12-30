@@ -91,7 +91,7 @@ object Prefs {
         val old = getString(ctx, "log")
         val lines = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(300)
         putString(ctx, "log", lines.joinToString("\n"))
-        SyncStub.enqueueAlert(ctx, type, detail)
+        Sync.enqueueAlert(ctx, type, detail)
     }
 
     fun logText(ctx: Context): String = getString(ctx, "log", "No activity yet.")
