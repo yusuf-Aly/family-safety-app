@@ -40,8 +40,13 @@ class FamilyAccessibilityService : AccessibilityService() {
             val night = Prefs.nightLock(this) && Rules.isNight(this)
             val dmLocked = Prefs.dmLock(this)
             val cls = event.className?.toString() ?: ""
-            val dmScreen = cls.contains("Direct", true) || cls.contains("Inbox", true) ||
-                cls.contains("Thread", true) || screenHasAny(DM_LABELS)
+            // Only fire on the actual DM screen: activity class name, or the
+            // message-compose box. Generic ids like the home-screen inbox
+            // icon must NOT match, or the whole app keeps going back.
+            val dmScreen = cls.contains("Direct", true) ||
+                cls.contains("DirectInbox", true) ||
+                cls.contains("ThreadActivity", true) ||
+                screenHasAny(DM_LABELS)
             if (dmLocked && dmScreen) {
                 goBack("INSTAGRAM_DM_BLOCKED"); return
             }
@@ -133,8 +138,8 @@ class FamilyAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
-        private val DM_LABELS = listOf("Direct messaging", "direct_inbox", "inbox", "message_thread", "thread_list", "Send message", "New message")
-        private val STORY_LABELS = listOf("Your story", "Add to story", "Story")
-        private val CALL_LABELS = listOf("Video call", "Audio call", "Call", "Calling")
+        private val DM_LABELS = listOf("Send message...", "Message...", "direct_thread_composer", "thread_composer_edittext")
+        private val STORY_LABELS = listOf("Add to your story", "story_viewer", "reel_viewer_story")
+        private val CALL_LABELS = listOf("Video calling", "Audio calling", "call_participant", "ongoing_call")
     }
 }
