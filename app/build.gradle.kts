@@ -11,8 +11,8 @@ android {
         applicationId = "com.nextgen.familysafety"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.5"
+        versionCode = 8
+        versionName = "3.0"
     }
 
     signingConfigs {
@@ -45,7 +45,11 @@ android {
 }
 
 dependencies {
-    // Intentionally minimal: plain Android Views, no exotic dependencies.
-    // Firebase is OPTIONAL and not required to compile. See README + SyncStub.kt.
+    // Plain Android Views UI + Firebase (V3 remote sync).
+    // Firebase is initialized manually in Sync.kt with FirebaseOptions —
+    // no google-services.json / google-services plugin needed.
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
 }
