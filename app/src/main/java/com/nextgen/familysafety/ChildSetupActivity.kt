@@ -25,6 +25,7 @@ class ChildSetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = Ui.screen(this)
+        Sync.startChildSync(this)
     }
 
     override fun onResume() {
@@ -81,21 +82,27 @@ class ChildSetupActivity : Activity() {
         // ---- Pairing ----
         val pair = Ui.card(root)
         Ui.section(pair, "🔗  Pair This Phone")
-        if (Prefs.isPaired(this)) {
-            Ui.body(pair, "✓ This phone is paired. Enter a new code only to re-pair.", Ui.GREEN)
+        if (Sync.familyId(this).isNotEmpty() && Sync.role(this) == "child") {
+            Ui.body(pair, "✓ This phone is paired with the parent phone. " +
+                "Remote rules and alerts are live. Enter a new code only to re-pair.", Ui.GREEN)
         } else {
-            Ui.body(pair, "Enter the 6-digit pairing code from the parent phone.", Ui.MUTED)
+            Ui.body(pair, "On the parent phone open Parent Dashboard → Remote Pairing → " +
+                "Create pairing code. Enter that 6-digit code here.", Ui.MUTED)
         }
         val code = Ui.input(pair, "6-digit pairing code", numericPin = true)
         Ui.button(pair, if (Prefs.isPaired(this)) "Re-pair Phone" else "Pair This Phone") {
             val v = code.text.toString().trim()
-            if (v.length == 6) {
-                Prefs.setPaired(this, v)
-                Prefs.log(this, "PAIRED", "Child phone paired")
-                Ui.toast(this, "✅ Phone paired")
-                render()
+            if (v.length == 6 && v.all { it.isDigit() }) {
+                Ui.toast(this, "Checking pairing code…")
+                Sync.pairChild(this, v) { success, message ->
+                    Ui.toast(this, message)
+                    if (success) {
+                        Prefs.log(this, "PAIRED", "Child phone paired with parent (remote sync live)")
+                        render()
+                    }
+                }
             } else {
-                Ui.toast(this, "⚠ Enter the full 6-digit code")
+                Ui.toast(this, "⚠ Enter the full 6-digit code from the parent phone")
             }
         }
 
