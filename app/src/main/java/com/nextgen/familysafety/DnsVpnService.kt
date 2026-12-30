@@ -14,7 +14,11 @@ import kotlin.concurrent.thread
  * Local VPN DNS filter.
  * Only DNS traffic is routed here (10.0.0.1/32), so it works in every
  * browser including Incognito, without touching page content.
- * Blocked domains get NXDOMAIN. Others are forwarded to 8.8.8.8.
+ * Blocked domains get NXDOMAIN. Others are forwarded to Cloudflare
+ * for Families (1.1.1.3), which itself blocks adult/malware domains,
+ * so adult sites are blocked even if not in our list. Known
+ * DNS-over-HTTPS endpoints are blocked so browsers fall back to
+ * this filter instead of bypassing it.
  * Report stores domain names only — never page content or search queries.
  */
 class DnsVpnService : VpnService() {
@@ -105,7 +109,7 @@ class DnsVpnService : VpnService() {
             protect(socket)
             socket.soTimeout = 3000
             socket.send(
-                DatagramPacket(dns, dns.size, InetAddress.getByName("8.8.8.8"), 53)
+                DatagramPacket(dns, dns.size, InetAddress.getByName("1.1.1.3"), 53)
             )
             val respBuffer = ByteArray(4096)
             val respPacket = DatagramPacket(respBuffer, respBuffer.size)
