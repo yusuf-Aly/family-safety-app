@@ -14,6 +14,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = Ui.screen(this)
+        Sync.startChildSync(this) // live remote rules if this is a paired child phone
     }
 
     override fun onResume() {
