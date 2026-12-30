@@ -9,6 +9,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED && Prefs.mode(context) == "child") {
             Prefs.log(context, "BOOT", "Phone restarted; Family Safety restarting")
+            Sync.startChildSync(context) // re-attach remote rules listener after reboot
             ContextCompat.startForegroundService(
                 context, Intent(context, LocationService::class.java)
             )
