@@ -14,6 +14,9 @@ class ParentActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var unlocked = false
+    private var remoteListening = false
+    private var remoteStatusText: String? = null
+    private var remoteAlertsText: String = "No remote alerts yet."
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,8 +30,12 @@ class ParentActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        // Re-lock when leaving the dashboard.
-        if (!isChangingConfigurations) unlocked = false
+        // Re-lock when leaving the dashboard; remote data is only shown unlocked.
+        if (!isChangingConfigurations) {
+            unlocked = false
+            remoteListening = false
+            Sync.stopParentListeners()
+        }
     }
 
     private fun render() {
@@ -105,14 +112,18 @@ class ParentActivity : Activity() {
             else "⚠ Protection incomplete — $done of $total steps done. Open Child Setup to finish.",
             done == total)
 
+        renderRemotePairing()
+        startRemoteListeners()
+
         // ---- Rules ----
         val rules = Ui.card(root)
         Ui.section(rules, "🛡  Safety Rules")
-        Ui.body(rules, "Changes save immediately on this phone.", Ui.MUTED, 13f)
+        Ui.body(rules, "Changes save immediately and push to the paired child phone.", Ui.MUTED, 13f)
         Ui.switchRow(rules, "🔴 Block social media NOW",
             "Instant lock: Instagram, Facebook, X and Snapchat will not open until you turn this off.",
             Prefs.blockNow(this)) {
             Prefs.putBoolean(this, "block_now", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "🔴 Social media BLOCKED now" else "Social media unblocked")
             render()
         }
@@ -120,6 +131,7 @@ class ParentActivity : Activity() {
             "Social apps locked at night (${Prefs.fmtTime(Prefs.nightStartMin(this))} – ${Prefs.fmtTime(Prefs.nightEndMin(this))}).",
             Prefs.nightLock(this)) {
             Prefs.putBoolean(this, "night_lock", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "Night lock ON" else "Night lock OFF")
             render()
         }
@@ -127,24 +139,28 @@ class ParentActivity : Activity() {
             "At night Instagram opens for Reels only; DM, story and calls stay blocked.",
             Prefs.reelsOnlyNight(this)) {
             Prefs.putBoolean(this, "reels_only_night", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "Reels-only night mode ON" else "Reels-only night mode OFF")
         }
         Ui.switchRow(rules, "Instagram DM lock",
             "Blocks the message section whenever this is ON. Reels stay open.",
             Prefs.dmLock(this)) {
             Prefs.putBoolean(this, "dm_lock", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "DM lock ON" else "DM lock OFF")
         }
         Ui.switchRow(rules, "Instagram Story lock",
             "Blocks story viewing/creation screens.",
             Prefs.storyLock(this)) {
             Prefs.putBoolean(this, "story_lock", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "Story lock ON" else "Story lock OFF")
         }
         Ui.switchRow(rules, "Instagram Call lock",
             "Blocks Instagram audio/video call screens.",
             Prefs.callLock(this)) {
             Prefs.putBoolean(this, "call_lock", it)
+            Sync.pushRules(this)
             Ui.toast(this, if (it) "Call lock ON" else "Call lock OFF")
         }
 
@@ -154,6 +170,7 @@ class ParentActivity : Activity() {
         val startBtn = Ui.button(timeRow, "Starts ${Prefs.fmtTime(Prefs.nightStartMin(this))}", 1) {
             pickTime(Prefs.nightStartMin(this)) { mins ->
                 Prefs.setNightStartMin(this, mins)
+                Sync.pushRules(this)
                 Ui.toast(this, "Night lock starts at ${Prefs.fmtTime(mins)}")
                 render()
             }
@@ -163,6 +180,7 @@ class ParentActivity : Activity() {
         val endBtn = Ui.button(timeRow, "Ends ${Prefs.fmtTime(Prefs.nightEndMin(this))}", 1) {
             pickTime(Prefs.nightEndMin(this)) { mins ->
                 Prefs.setNightEndMin(this, mins)
+                Sync.pushRules(this)
                 Ui.toast(this, "Night lock ends at ${Prefs.fmtTime(mins)}")
                 render()
             }
@@ -192,6 +210,7 @@ class ParentActivity : Activity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {
                     val v = (sb?.progress ?: 0) * 15
                     Prefs.putInt(this@ParentActivity, "daily_limit_min", v)
+                    Sync.pushRules(this@ParentActivity)
                     Ui.toast(this@ParentActivity, "✅ Daily limit saved: $v minutes")
                 }
             })
@@ -201,6 +220,7 @@ class ParentActivity : Activity() {
         val minus = Ui.button(stepRow, "− 15 min", 1) {
             val v = (Prefs.dailyLimitMinutes(this) - 15).coerceAtLeast(0)
             Prefs.putInt(this, "daily_limit_min", v)
+            Sync.pushRules(this)
             Ui.toast(this, "Daily limit: $v minutes")
             render()
         }
@@ -209,6 +229,7 @@ class ParentActivity : Activity() {
         val plus = Ui.button(stepRow, "+ 15 min", 1) {
             val v = (Prefs.dailyLimitMinutes(this) + 15).coerceAtMost(1440)
             Prefs.putInt(this, "daily_limit_min", v)
+            Sync.pushRules(this)
             Ui.toast(this, "Daily limit: $v minutes")
             render()
         }
@@ -220,8 +241,22 @@ class ParentActivity : Activity() {
             Prefs.log(this, "RULES_SAVED",
                 "Night ${Prefs.fmtTime(Prefs.nightStartMin(this))}-${Prefs.fmtTime(Prefs.nightEndMin(this))}, " +
                     "limit ${Prefs.dailyLimitMinutes(this)}m")
-            Ui.toast(this, "✅ All rules saved")
+            Sync.pushRules(this) { ok ->
+                Ui.toast(this, if (ok) "✅ Rules saved & pushed to child phone"
+                    else "✅ Rules saved on this phone (push will retry when paired/online)")
+            }
             render()
+        }
+        Ui.button(rules, "📤  Push Rules to Child Phone", 1) {
+            if (Sync.familyId(this).isEmpty()) {
+                Ui.toast(this, "⚠ Pair first: Remote Pairing card above → Create pairing code")
+            } else {
+                Ui.toast(this, "Pushing rules…")
+                Sync.pushRules(this) { ok ->
+                    Ui.toast(this, if (ok) "✅ Rules pushed to child phone"
+                        else "⚠ Push failed — check internet, rules stay saved here")
+                }
+            }
         }
 
         // ---- Test ----
@@ -263,16 +298,89 @@ class ParentActivity : Activity() {
         Ui.body(domains, Prefs.domainLogText(this), Ui.TEXT, 13f)
 
         val alerts = Ui.card(root)
-        Ui.section(alerts, "🔔  Alerts")
-        Ui.body(alerts, SyncStub.queuedAlerts(this), Ui.TEXT, 13f)
-        Ui.body(alerts, "Remote sync to the parent phone arrives with the Firebase update. " +
-            "Until then, rules and reports live on this phone.", Ui.MUTED, 13f)
+        Ui.section(alerts, "🔔  Child Phone Alerts (remote)")
+        Ui.body(alerts, remoteAlertsText, Ui.TEXT, 13f)
+        Ui.body(alerts, "Alerts from the child phone appear here live when paired. " +
+            "Local alert history on this phone:", Ui.MUTED, 13f)
+        Ui.body(alerts, Sync.queuedAlerts(this), Ui.TEXT, 13f)
 
         Ui.button(root, "🔒 Lock Dashboard", 1) {
             Prefs.clearParentUnlock(this)
             unlocked = false
             Ui.toast(this, "Dashboard locked")
             render()
+        }
+    }
+
+    private fun renderRemotePairing() {
+        val card = Ui.card(root)
+        Ui.section(card, "🔗  Remote Pairing")
+        if (Sync.familyId(this).isEmpty()) {
+            Ui.body(card, "Pair the child's phone once. Then every rule change here " +
+                "reaches the child phone live, and child alerts/location appear here.", Ui.MUTED)
+            Ui.button(card, "Create Pairing Code") {
+                Ui.toast(this, "Creating pairing code…")
+                Sync.createPairing(this) { code, error ->
+                    if (code != null) {
+                        Ui.toast(this, "✅ Pairing code: $code — enter it on the child phone")
+                    } else {
+                        Ui.toast(this, "⚠ ${error ?: "Pairing failed"}")
+                    }
+                    if (unlocked) render()
+                }
+            }
+        } else {
+            Ui.body(card, "✓ Paired family is set up. Rules push live to the child phone.", Ui.GREEN)
+            val code = Sync.lastPairingCode(this)
+            if (code.isNotEmpty()) {
+                Ui.body(card, "Pairing code for the child phone:", Ui.MUTED, 13f)
+                val big = TextView(this).apply {
+                    text = code
+                    textSize = 40f
+                    setTextColor(Ui.NAVY)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    letterSpacing = 0.25f
+                    setPadding(0, Ui.dp(this@ParentActivity, 4), 0, Ui.dp(this@ParentActivity, 4))
+                }
+                card.addView(big)
+                Ui.body(card, "On the child phone: Child Setup → Pair This Phone → enter this code.",
+                    Ui.MUTED, 13f)
+            }
+            Ui.button(card, "Generate New Pairing Code", 1) {
+                Ui.toast(this, "Generating new code…")
+                Sync.createPairing(this) { newCode, error ->
+                    if (newCode != null) {
+                        Ui.toast(this, "✅ New pairing code: $newCode")
+                    } else {
+                        Ui.toast(this, "⚠ ${error ?: "Could not generate code"}")
+                    }
+                    if (unlocked) render()
+                }
+            }
+            Ui.section(card, "📱  Child Phone Status")
+            Ui.body(card, remoteStatusText
+                ?: "Waiting for the child phone to report… (pair it, then open the app there)",
+                Ui.TEXT, 14f)
+        }
+    }
+
+    private fun startRemoteListeners() {
+        if (remoteListening || Sync.familyId(this).isEmpty()) return
+        remoteListening = true
+        Sync.listenChildStatus(this) { status ->
+            if (status != remoteStatusText) {
+                remoteStatusText = status
+                if (unlocked) render()
+            }
+        }
+        Sync.listenAlerts(this) { alerts ->
+            val text = if (alerts.isEmpty()) "No remote alerts yet."
+                else alerts.joinToString("\n") { it.displayLine() }
+            if (text != remoteAlertsText) {
+                remoteAlertsText = text
+                if (unlocked) render()
+            }
         }
     }
 
@@ -288,6 +396,7 @@ class ParentActivity : Activity() {
             return
         }
         Prefs.putBoolean(this, "block_now", true)
+        Sync.pushRules(this)
         val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
         if (launch != null) {
             Ui.toast(this, "🔴 Block NOW is ON — opening Instagram, lock screen must appear")
