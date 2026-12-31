@@ -77,6 +77,16 @@ object Prefs {
     /** Block Instagram Reels whenever ON — any time of day, not only night. */
     fun reelsLock(ctx: Context) = getBoolean(ctx, "reels_lock", false)
     /** Parent wants the website filter kept on (auto-restart after reboot/update). */
+    fun childName(ctx: Context) = getString(ctx, "child_name", "Child phone")
+    fun setChildName(ctx: Context, name: String) = putString(ctx, "child_name", name)
+    fun deviceId(ctx: Context): String {
+        var id = getString(ctx, "device_id")
+        if (id.isEmpty()) {
+            id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+            putString(ctx, "device_id", id)
+        }
+        return id
+    }
     fun websiteFilterWanted(ctx: Context) = getBoolean(ctx, "website_filter_wanted", true)
     fun setWebsiteFilterWanted(ctx: Context, on: Boolean) = putBoolean(ctx, "website_filter_wanted", on)
     fun dailyLimitMinutes(ctx: Context) = getInt(ctx, "daily_limit_min", 60)

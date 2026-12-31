@@ -160,7 +160,7 @@ class ParentActivity : Activity() {
             Ui.toast(this, if (it) "🚫 Reels BLOCKED" else "Reels allowed")
         }
         Ui.switchRow(rules, "Instagram Story lock",
-            "Blocks story viewing/creation screens.",
+            "Blocks story dekhna aur story lagana dono, jab ON ho.",
             Prefs.storyLock(this)) {
             Prefs.putBoolean(this, "story_lock", it)
             Sync.pushRules(this)
@@ -406,7 +406,8 @@ class ParentActivity : Activity() {
                 }
             }
         } else {
-            Ui.body(card, "✓ Paired family is set up. Rules push live to the child phone.", Ui.GREEN)
+            Ui.body(card, "✓ Paired family is set up. Rules push live to every paired child phone.", Ui.GREEN)
+            Ui.body(card, "👶 Dusra bacha / dusra phone add karna hai? Us phone par yahi app install karo → Child Setup → bache ka naam + neeche wala code daalo → permission checklist complete karo. Har bacha alag naam se neeche status me dikhega. Rules sab bacho par ek jaise lagenge.", Ui.MUTED, 13f)
             val code = Sync.lastPairingCode(this)
             if (code.isNotEmpty()) {
                 Ui.body(card, "Pairing code for the child phone:", Ui.MUTED, 13f)
@@ -434,7 +435,7 @@ class ParentActivity : Activity() {
                     if (unlocked) render()
                 }
             }
-            Ui.section(card, "📱  Child Phone Status")
+            Ui.section(card, "📱  Child Phones Status (sab bache)")
             Ui.body(card, remoteStatusText
                 ?: "Waiting for the child phone to report… (pair it, then open the app there)",
                 Ui.TEXT, 14f)

@@ -58,12 +58,16 @@ object Sync {
 
     @Volatile private var lastStatusPushAt: Long = 0L
 
-    data class RemoteAlert(val type: String, val detail: String, val timeMillis: Long) {
+    data class RemoteAlert(
+        val type: String, val detail: String, val timeMillis: Long,
+        val childName: String = ""
+    ) {
         fun displayLine(): String {
             val time = if (timeMillis > 0) {
                 SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(timeMillis))
             } else "unknown time"
-            return "$time | $type | $detail"
+            val who = if (childName.isNotEmpty()) "$childName | " else ""
+            return "$time | $who$type | $detail"
         }
     }
 
@@ -77,10 +81,14 @@ object Sync {
             .collection("families").document(familyId(ctx))
             .collection("rules").document("current")
 
-    private fun childStatusDoc(ctx: Context) =
+    private fun statusCollection(ctx: Context) =
         FirebaseFirestore.getInstance()
             .collection("families").document(familyId(ctx))
-            .collection("status").document("childStatus")
+            .collection("status")
+
+    /** One status document per child phone, keyed by that phone's device id. */
+    private fun childStatusDoc(ctx: Context) =
+        statusCollection(ctx).document(Prefs.deviceId(ctx))
 
     private fun alertsCollection(ctx: Context) =
         FirebaseFirestore.getInstance()
@@ -381,6 +389,8 @@ object Sync {
                     mapOf(
                         "type" to type,
                         "detail" to detail,
+                        "childName" to Prefs.childName(appCtx),
+                        "deviceId" to Prefs.deviceId(appCtx),
                         "timeMillis" to System.currentTimeMillis(),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
@@ -411,6 +421,8 @@ object Sync {
             if (!ok) return@ensureAuth
             try {
                 val data = mutableMapOf<String, Any>(
+                    "childName" to Prefs.childName(appCtx),
+                    "deviceId" to Prefs.deviceId(appCtx),
                     "lastSeen" to System.currentTimeMillis(),
                     "socialMinutesToday" to Rules.socialMinutesToday(appCtx),
                     "protectionStepsDone" to PermissionStatus.doneCount(appCtx),
@@ -449,36 +461,44 @@ object Sync {
             }
             try {
                 parentStatusListener?.remove()
-                parentStatusListener = childStatusDoc(appCtx)
+                parentStatusListener = statusCollection(appCtx)
                     .addSnapshotListener { snap, error ->
                         if (error != null) {
                             Log.w(TAG, "childStatus listener error", error)
                             onUpdate(null)
                             return@addSnapshotListener
                         }
-                        if (snap == null || !snap.exists()) {
+                        val docs = snap?.documents?.filter {
+                            it.getLong("lastSeen") != null
+                        } ?: emptyList()
+                        if (docs.isEmpty()) {
                             onUpdate(null)
                             return@addSnapshotListener
                         }
-                        val lastSeen = snap.getLong("lastSeen") ?: 0L
-                        val seenText = if (lastSeen > 0) {
-                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                                .format(Date(lastSeen))
-                        } else "unknown"
-                        val lat = snap.getDouble("lat")
-                        val lng = snap.getDouble("lng")
-                        val locText = if (lat != null && lng != null) {
-                            "%.5f, %.5f".format(Locale.US, lat, lng)
-                        } else "no location yet"
-                        val minutes = snap.getLong("socialMinutesToday") ?: 0L
-                        val steps = snap.getLong("protectionStepsDone") ?: 0L
-                        val stepsTotal = snap.getLong("protectionStepsTotal") ?: 9L
-                        onUpdate(
-                            "Last seen: $seenText\n" +
+                        val text = docs.sortedBy {
+                            it.getString("childName") ?: "Child phone"
+                        }.joinToString("\n\n") { doc ->
+                            val name = doc.getString("childName") ?: "Child phone"
+                            val lastSeen = doc.getLong("lastSeen") ?: 0L
+                            val seenText = if (lastSeen > 0) {
+                                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                                    .format(Date(lastSeen))
+                            } else "unknown"
+                            val lat = doc.getDouble("lat")
+                            val lng = doc.getDouble("lng")
+                            val locText = if (lat != null && lng != null) {
+                                "%.5f, %.5f".format(Locale.US, lat, lng)
+                            } else "no location yet"
+                            val minutes = doc.getLong("socialMinutesToday") ?: 0L
+                            val steps = doc.getLong("protectionStepsDone") ?: 0L
+                            val stepsTotal = doc.getLong("protectionStepsTotal") ?: 9L
+                            "📱 $name\n" +
+                                "Last seen: $seenText\n" +
                                 "Location: $locText\n" +
                                 "Social minutes today: $minutes\n" +
-                                "Protection steps on child phone: $steps/$stepsTotal"
-                        )
+                                "Protection steps: $steps/$stepsTotal"
+                        }
+                        onUpdate(text)
                     }
             } catch (e: Exception) {
                 Log.w(TAG, "listenChildStatus exception", e)
@@ -514,7 +534,8 @@ object Sync {
                             RemoteAlert(
                                 type = doc.getString("type") ?: "ALERT",
                                 detail = doc.getString("detail") ?: "",
-                                timeMillis = doc.getLong("timeMillis") ?: 0L
+                                timeMillis = doc.getLong("timeMillis") ?: 0L,
+                                childName = doc.getString("childName") ?: ""
                             )
                         } ?: emptyList()
                         onUpdate(alerts)

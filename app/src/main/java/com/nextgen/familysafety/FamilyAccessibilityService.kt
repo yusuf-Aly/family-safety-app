@@ -67,8 +67,20 @@ class FamilyAccessibilityService : AccessibilityService() {
                     goBack("INSTAGRAM_REELS_BLOCKED"); return
                 }
             }
-            if ((Prefs.storyLock(this) || nightSectionLock) && screenHasAny(STORY_LABELS)) {
-                goBack("INSTAGRAM_STORY_BLOCKED"); return
+            if (Prefs.storyLock(this) || nightSectionLock) {
+                // Story viewing AND story posting. Strong signals only:
+                // viewer/creation class or view-ids, the camera "Story"
+                // mode actually selected, or the share-to-story screen.
+                // The home story tray ("Your story" circle) must not match.
+                val storyScreen = cls.contains("ReelViewer", true) ||
+                    cls.contains("StoryViewer", true) ||
+                    cls.contains("StoryCamera", true) ||
+                    screenHasAny(STORY_IDS) ||
+                    hasSelectedLabel("Story") ||
+                    (screenHasAny(STORY_SHARE_LABELS) && screenHasAny(STORY_SHARE_ACTIONS))
+                if (storyScreen) {
+                    goBack("INSTAGRAM_STORY_BLOCKED"); return
+                }
             }
             if ((Prefs.callLock(this) || nightSectionLock) && screenHasAny(CALL_LABELS)) {
                 goBack("INSTAGRAM_CALL_BLOCKED"); return
@@ -190,9 +202,17 @@ class FamilyAccessibilityService : AccessibilityService() {
             "clips_like_button", "clips_comment_button", "clips_share_button",
             "reel_viewer_view_pager", "reels_viewer"
         )
-        private val STORY_LABELS = listOf(
-            "Add to your story", "story_viewer", "stories_viewer",
-            "reel_viewer_story", "story_reply", "Reply to story"
+        private val STORY_IDS = listOf(
+            "story_viewer", "stories_viewer", "story_viewer_container",
+            "reel_viewer_container", "reel_viewer_title", "reel_viewer_story",
+            "story_reply", "viewer_story", "story_camera", "story_creation",
+            "add_to_story", "share_to_story", "story_share"
+        )
+        private val STORY_SHARE_LABELS = listOf(
+            "Add to your story", "Your story", "Close friends", "Reply to story"
+        )
+        private val STORY_SHARE_ACTIONS = listOf(
+            "Send", "Share", "camera_shutter", "capture_button", "story_share"
         )
         private val CALL_LABELS = listOf(
             "End call", "end_call", "ongoing_call", "call_controls",

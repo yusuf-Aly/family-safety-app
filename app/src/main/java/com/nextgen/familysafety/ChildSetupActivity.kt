@@ -87,11 +87,16 @@ class ChildSetupActivity : Activity() {
                 "Remote rules and alerts are live. Enter a new code only to re-pair.", Ui.GREEN)
         } else {
             Ui.body(pair, "On the parent phone open Parent Dashboard → Remote Pairing → " +
-                "Create pairing code. Enter that 6-digit code here.", Ui.MUTED)
+                "Create pairing code. Enter that 6-digit code here. " +
+                "Har bache ke phone par yahi app install karke alag naam + yahi code daalo — sab bache ek hi parent dashboard me dikhenge.", Ui.MUTED)
         }
+        val nameInput = Ui.input(pair, "Child name (e.g. Aarav phone)")
+        if (Prefs.childName(this) != "Child phone") nameInput.setText(Prefs.childName(this))
         val code = Ui.input(pair, "6-digit pairing code", numericPin = true)
         Ui.button(pair, if (Prefs.isPaired(this)) "Re-pair Phone" else "Pair This Phone") {
             val v = code.text.toString().trim()
+            val childName = nameInput.text.toString().trim()
+            if (childName.isNotEmpty()) Prefs.setChildName(this, childName)
             if (v.length == 6 && v.all { it.isDigit() }) {
                 Ui.toast(this, "Checking pairing code…")
                 Sync.pairChild(this, v) { success, message ->
