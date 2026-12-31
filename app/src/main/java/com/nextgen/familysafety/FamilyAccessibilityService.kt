@@ -35,10 +35,13 @@ class FamilyAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2) Instagram section locks (DM / story / call), best-effort UI labels.
+        // 2) Instagram section locks (Reels / DM / story / call), best-effort UI labels.
         if (pkg == Rules.INSTAGRAM) {
             val night = Prefs.nightLock(this) && Rules.isNight(this)
-            val dmLocked = Prefs.dmLock(this)
+            // Reels-only at night means DM/story/call are forced locked at
+            // night even if their own switches are off.
+            val nightSectionLock = night && Prefs.reelsOnlyNight(this)
+            val dmLocked = Prefs.dmLock(this) || nightSectionLock
             val cls = event.className?.toString() ?: ""
             // Only fire on the actual DM screen: activity class name, or the
             // message-compose box. Generic ids like the home-screen inbox
@@ -50,10 +53,24 @@ class FamilyAccessibilityService : AccessibilityService() {
             if (dmLocked && dmScreen) {
                 goBack("INSTAGRAM_DM_BLOCKED"); return
             }
-            if (Prefs.storyLock(this) && screenHasAny(STORY_LABELS)) {
+            // Reels lock works at ANY time the parent turns it on.
+            // Strong signals only: Clips/Reels viewer class, viewer view-ids,
+            // or the Reels bottom tab actually selected. The plain "Reels"
+            // tab icon on the home feed must not match.
+            if (Prefs.reelsLock(this)) {
+                val reelsScreen = cls.contains("Clips", true) ||
+                    cls.contains("ReelViewer", true) ||
+                    cls.contains("ReelsViewer", true) ||
+                    screenHasAny(REELS_IDS) ||
+                    hasSelectedLabel("Reels")
+                if (reelsScreen) {
+                    goBack("INSTAGRAM_REELS_BLOCKED"); return
+                }
+            }
+            if ((Prefs.storyLock(this) || nightSectionLock) && screenHasAny(STORY_LABELS)) {
                 goBack("INSTAGRAM_STORY_BLOCKED"); return
             }
-            if (Prefs.callLock(this) && screenHasAny(CALL_LABELS)) {
+            if ((Prefs.callLock(this) || nightSectionLock) && screenHasAny(CALL_LABELS)) {
                 goBack("INSTAGRAM_CALL_BLOCKED"); return
             }
         }
@@ -101,6 +118,34 @@ class FamilyAccessibilityService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
+    /** True only if a node with this exact label is selected/checked (active tab). */
+    private fun hasSelectedLabel(label: String): Boolean {
+        val rootNode = rootInActiveWindow ?: return false
+        return try {
+            selectedLabel(rootNode, label, 0)
+        } catch (e: Exception) {
+            false
+        } finally {
+            @Suppress("DEPRECATION") rootNode.recycle()
+        }
+    }
+
+    private fun selectedLabel(node: AccessibilityNodeInfo, label: String, depth: Int): Boolean {
+        if (depth > 12) return false
+        val text = node.text?.toString()?.trim() ?: ""
+        val desc = node.contentDescription?.toString()?.trim() ?: ""
+        if ((text.equals(label, true) || desc.equals(label, true)) &&
+            (node.isSelected || node.isChecked)
+        ) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = selectedLabel(child, label, depth + 1)
+            @Suppress("DEPRECATION") child.recycle()
+            if (found) return true
+        }
+        return false
+    }
+
     /** Checks only for fixed UI labels; returns boolean, stores nothing. */
     private fun screenHasAny(labels: List<String>): Boolean {
         val rootNode = rootInActiveWindow ?: return false
@@ -139,7 +184,20 @@ class FamilyAccessibilityService : AccessibilityService() {
 
     companion object {
         private val DM_LABELS = listOf("Send message...", "Message...", "direct_thread_composer", "thread_composer_edittext")
-        private val STORY_LABELS = listOf("Add to your story", "story_viewer", "reel_viewer_story")
-        private val CALL_LABELS = listOf("Video calling", "Audio calling", "call_participant", "ongoing_call")
+        private val REELS_IDS = listOf(
+            "clips_viewer", "clips_swipe_refresh", "clips_video_container",
+            "clips_caption", "clips_author", "clips_music",
+            "clips_like_button", "clips_comment_button", "clips_share_button",
+            "reel_viewer_view_pager", "reels_viewer"
+        )
+        private val STORY_LABELS = listOf(
+            "Add to your story", "story_viewer", "stories_viewer",
+            "reel_viewer_story", "story_reply", "Reply to story"
+        )
+        private val CALL_LABELS = listOf(
+            "End call", "end_call", "ongoing_call", "call_controls",
+            "video_call_controls", "audio_call_controls", "call_participant",
+            "Video calling", "Audio calling"
+        )
     }
 }

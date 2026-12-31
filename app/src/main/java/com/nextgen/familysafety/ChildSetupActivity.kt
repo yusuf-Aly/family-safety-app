@@ -129,6 +129,7 @@ class ChildSetupActivity : Activity() {
         Ui.statRow(services, "Last location", Prefs.lastLocationText(this))
         if (DnsVpnService.isRunning) {
             Ui.button(services, "Stop Website Filter", 1) {
+                Prefs.setWebsiteFilterWanted(this, false)
                 startService(Intent(this, DnsVpnService::class.java)
                     .setAction(DnsVpnService.ACTION_STOP))
                 Ui.toast(this, "Website filter stopping…")
@@ -169,6 +170,19 @@ class ChildSetupActivity : Activity() {
                 val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
                 if (launch != null) {
                     Ui.toast(this, "🔴 Block NOW is ON — opening Instagram, lock must appear")
+                    startActivity(launch)
+                } else Ui.toast(this, "⚠ Instagram is not installed on this phone")
+            }
+        }
+        Ui.button(test, "Test Reels Lock (Instagram)", 1) {
+            if (!PermissionStatus.accessibilityOn(this)) {
+                Ui.toast(this, "⚠ Accessibility Guard is OFF — turn ON step 1 first, then test")
+            } else if (!Prefs.reelsLock(this)) {
+                Ui.toast(this, "⚠ Reels lock is OFF — Parent Dashboard se ON karo, phir test karo")
+            } else {
+                val launch = packageManager.getLaunchIntentForPackage(Rules.INSTAGRAM)
+                if (launch != null) {
+                    Ui.toast(this, "Instagram khul raha hai — Reels tab dabao, wapas aana chahiye")
                     startActivity(launch)
                 } else Ui.toast(this, "⚠ Instagram is not installed on this phone")
             }
@@ -337,6 +351,7 @@ class ChildSetupActivity : Activity() {
     }
 
     private fun startVpn() {
+        Prefs.setWebsiteFilterWanted(this, true)
         val prepare = VpnService.prepare(this)
         if (prepare != null) {
             Ui.toast(this, "Tap OK to allow the website filter")

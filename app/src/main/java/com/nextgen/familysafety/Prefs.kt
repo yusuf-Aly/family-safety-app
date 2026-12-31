@@ -74,6 +74,11 @@ object Prefs {
     fun storyLock(ctx: Context) = getBoolean(ctx, "story_lock", false)
     fun callLock(ctx: Context) = getBoolean(ctx, "call_lock", true)
     fun reelsOnlyNight(ctx: Context) = getBoolean(ctx, "reels_only_night", true)
+    /** Block Instagram Reels whenever ON — any time of day, not only night. */
+    fun reelsLock(ctx: Context) = getBoolean(ctx, "reels_lock", false)
+    /** Parent wants the website filter kept on (auto-restart after reboot/update). */
+    fun websiteFilterWanted(ctx: Context) = getBoolean(ctx, "website_filter_wanted", true)
+    fun setWebsiteFilterWanted(ctx: Context, on: Boolean) = putBoolean(ctx, "website_filter_wanted", on)
     fun dailyLimitMinutes(ctx: Context) = getInt(ctx, "daily_limit_min", 60)
     fun nightStartHour(ctx: Context) = getInt(ctx, "night_start", 23)
     fun nightEndHour(ctx: Context) = getInt(ctx, "night_end", 6)

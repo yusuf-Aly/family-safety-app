@@ -267,6 +267,7 @@ object Sync {
         "block_now" to Prefs.blockNow(ctx),
         "night_lock" to Prefs.nightLock(ctx),
         "reels_only_night" to Prefs.reelsOnlyNight(ctx),
+        "reels_lock" to Prefs.reelsLock(ctx),
         "dm_lock" to Prefs.dmLock(ctx),
         "story_lock" to Prefs.storyLock(ctx),
         "call_lock" to Prefs.callLock(ctx),
@@ -305,6 +306,7 @@ object Sync {
         snap.getBoolean("block_now")?.let { Prefs.putBoolean(ctx, "block_now", it) }
         snap.getBoolean("night_lock")?.let { Prefs.putBoolean(ctx, "night_lock", it) }
         snap.getBoolean("reels_only_night")?.let { Prefs.putBoolean(ctx, "reels_only_night", it) }
+        snap.getBoolean("reels_lock")?.let { Prefs.putBoolean(ctx, "reels_lock", it) }
         snap.getBoolean("dm_lock")?.let { Prefs.putBoolean(ctx, "dm_lock", it) }
         snap.getBoolean("story_lock")?.let { Prefs.putBoolean(ctx, "story_lock", it) }
         snap.getBoolean("call_lock")?.let { Prefs.putBoolean(ctx, "call_lock", it) }

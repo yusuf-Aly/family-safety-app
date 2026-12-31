@@ -29,6 +29,7 @@ class DnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Prefs.setWebsiteFilterWanted(this, false)
             running = false; isRunning = false
             try { tun?.close() } catch (e: Exception) { /* ignore */ }
             Prefs.log(this, "VPN_OFF", "Website filter stopped by parent")
@@ -61,6 +62,7 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        Prefs.setWebsiteFilterWanted(this, false)
         running = false; isRunning = false
         Prefs.log(this, "VPN_REVOKED", "Website filter permission revoked")
         super.onRevoke()
@@ -103,23 +105,28 @@ class DnsVpnService : VpnService() {
         }
         if (seenVisited.add(domain)) Prefs.logDomain(this, domain, blocked = false)
 
-        // Forward to upstream DNS.
-        val socket = DatagramSocket()
-        try {
-            protect(socket)
-            socket.soTimeout = 3000
-            socket.send(
-                DatagramPacket(dns, dns.size, InetAddress.getByName("1.1.1.3"), 53)
-            )
-            val respBuffer = ByteArray(4096)
-            val respPacket = DatagramPacket(respBuffer, respBuffer.size)
-            socket.receive(respPacket)
-            val response = respBuffer.copyOf(respPacket.length)
-            output.write(buildUdpPacket(dstIp, srcIp, 53, srcPort, response))
-        } catch (e: Exception) {
-            // Upstream timeout: client will retry.
-        } finally {
-            socket.close()
+        // Forward to family-safe upstream DNS; try the secondary if the
+        // primary times out, so one slow server does not break browsing
+        // or push the browser to an unfiltered fallback.
+        for (upstream in listOf("1.1.1.3", "1.0.0.3")) {
+            val socket = DatagramSocket()
+            try {
+                protect(socket)
+                socket.soTimeout = 2500
+                socket.send(
+                    DatagramPacket(dns, dns.size, InetAddress.getByName(upstream), 53)
+                )
+                val respBuffer = ByteArray(4096)
+                val respPacket = DatagramPacket(respBuffer, respBuffer.size)
+                socket.receive(respPacket)
+                val response = respBuffer.copyOf(respPacket.length)
+                output.write(buildUdpPacket(dstIp, srcIp, 53, srcPort, response))
+                return
+            } catch (e: Exception) {
+                // Try next upstream.
+            } finally {
+                socket.close()
+            }
         }
     }
 

@@ -1,6 +1,9 @@
 package com.nextgen.familysafety
 
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
@@ -128,7 +131,7 @@ class ParentActivity : Activity() {
             render()
         }
         Ui.switchRow(rules, "Night lock",
-            "Social apps locked at night (${Prefs.fmtTime(Prefs.nightStartMin(this))} – ${Prefs.fmtTime(Prefs.nightEndMin(this))}).",
+            "At night (${Prefs.fmtTime(Prefs.nightStartMin(this))} – ${Prefs.fmtTime(Prefs.nightEndMin(this))}) social apps lock fully — unless Reels-only below is ON, then Instagram opens but DM/story/call stay locked.",
             Prefs.nightLock(this)) {
             Prefs.putBoolean(this, "night_lock", it)
             Sync.pushRules(this)
@@ -136,7 +139,7 @@ class ParentActivity : Activity() {
             render()
         }
         Ui.switchRow(rules, "Reels-only at night",
-            "At night Instagram opens for Reels only; DM, story and calls stay blocked.",
+            "This does NOT block Reels. At night Instagram opens for Reels only; DM, story and calls stay blocked. To block Reels use the Reels lock below.",
             Prefs.reelsOnlyNight(this)) {
             Prefs.putBoolean(this, "reels_only_night", it)
             Sync.pushRules(this)
@@ -148,6 +151,13 @@ class ParentActivity : Activity() {
             Prefs.putBoolean(this, "dm_lock", it)
             Sync.pushRules(this)
             Ui.toast(this, if (it) "DM lock ON" else "DM lock OFF")
+        }
+        Ui.switchRow(rules, "🚫 Instagram Reels lock (any time)",
+            "Blocks the Reels section whenever this is ON — day or night, jab parent chahe. Home feed stays open.",
+            Prefs.reelsLock(this)) {
+            Prefs.putBoolean(this, "reels_lock", it)
+            Sync.pushRules(this)
+            Ui.toast(this, if (it) "🚫 Reels BLOCKED" else "Reels allowed")
         }
         Ui.switchRow(rules, "Instagram Story lock",
             "Blocks story viewing/creation screens.",
@@ -190,7 +200,7 @@ class ParentActivity : Activity() {
         rules.addView(timeRow)
 
         // Daily limit stepper + slider
-        Ui.body(rules, "Daily social-media limit", Ui.TEXT, 15f)
+        Ui.body(rules, "Daily social-media limit (0 = no limit / off)", Ui.TEXT, 15f)
         val limitLabel = TextView(this).apply {
             text = "${Prefs.dailyLimitMinutes(this@ParentActivity)} minutes / day"
             textSize = 22f; setTextColor(Ui.NAVY)
@@ -303,6 +313,72 @@ class ParentActivity : Activity() {
         Ui.body(alerts, "Alerts from the child phone appear here live when paired. " +
             "Local alert history on this phone:", Ui.MUTED, 13f)
         Ui.body(alerts, Sync.queuedAlerts(this), Ui.TEXT, 13f)
+
+        // ---- Change Parent PIN ----
+        val pinCard = Ui.card(root)
+        Ui.section(pinCard, "🔑  Change Parent PIN")
+        Ui.body(pinCard, "Changes the PIN on THIS phone. If the child phone has its own PIN, change it there too from its Parent Dashboard.", Ui.MUTED, 13f)
+        val curPin = Ui.input(pinCard, "Current PIN", numericPin = true)
+        val newPin = Ui.input(pinCard, "New PIN (4–6 digits)", numericPin = true)
+        val newPin2 = Ui.input(pinCard, "Confirm new PIN", numericPin = true)
+        val pinError = Ui.body(pinCard, "", Ui.RED, 14f)
+        Ui.button(pinCard, "Change PIN") {
+            val cur = curPin.text.toString().trim()
+            val a = newPin.text.toString().trim()
+            val b = newPin2.text.toString().trim()
+            when {
+                !Prefs.checkPin(this, cur) -> {
+                    pinError.text = "⚠ Current PIN is wrong."
+                    Prefs.log(this, "PIN_WRONG", "Wrong current PIN in change-PIN")
+                    Ui.toast(this, "❌ Current PIN wrong")
+                }
+                a.length !in 4..6 -> {
+                    pinError.text = "⚠ New PIN must be 4 to 6 digits."
+                    Ui.toast(this, "New PIN must be 4 to 6 digits")
+                }
+                a != b -> {
+                    pinError.text = "⚠ New PINs do not match. Try again."
+                    Ui.toast(this, "New PINs do not match")
+                }
+                a == cur -> {
+                    pinError.text = "⚠ New PIN is the same as the current PIN."
+                    Ui.toast(this, "New PIN is same as current")
+                }
+                else -> {
+                    Prefs.setPin(this, a)
+                    Prefs.grantParentUnlock(this, 10)
+                    Prefs.log(this, "PIN_CHANGED", "Parent PIN changed")
+                    Ui.toast(this, "✅ Parent PIN changed")
+                    render()
+                }
+            }
+        }
+
+        // ---- Uninstall (parent only) ----
+        val uninstallCard = Ui.card(root)
+        Ui.section(uninstallCard, "🗑  Uninstall App (Parent Only)")
+        Ui.body(uninstallCard, "Only from this PIN-unlocked dashboard. This removes Device Admin protection and opens Android's uninstall screen — Android will still ask you to confirm. " +
+            "Warning: uninstalling the parent phone app loses the pairing link; the child phone keeps its last rules.", Ui.MUTED, 13f)
+        Ui.button(uninstallCard, "Allow Uninstall & Open Uninstall Screen", 2) {
+            Prefs.grantParentUnlock(this, 10)
+            try {
+                val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                val admin = ComponentName(this, DeviceAdminReceiver::class.java)
+                if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
+            } catch (e: Exception) { /* uninstall screen will still guide */ }
+            Prefs.log(this, "UNINSTALL_ALLOWED", "Parent allowed uninstall from dashboard")
+            Ui.toast(this, "Device Admin removed — confirm uninstall on the next screen")
+            try {
+                startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")))
+                } catch (e2: Exception) {
+                    Ui.toast(this, "⚠ Open Settings → Apps → Family Safety → Uninstall")
+                }
+            }
+        }
 
         Ui.button(root, "🔒 Lock Dashboard", 1) {
             Prefs.clearParentUnlock(this)
