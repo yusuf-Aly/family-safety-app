@@ -201,6 +201,41 @@ class ChildSetupActivity : Activity() {
             }
         }
 
+        // ---- Payment Mode ----
+        val pay = Ui.card(root)
+        Ui.section(pay, "💳  Payment Mode (15 min)")
+        Ui.body(pay, "Payment/banking apps kabhi accessibility guard ya VPN dekh kar ruk jate hain. " +
+            "Parent PIN daal kar Payment Mode ON karo: guard aur website filter 15 minute pause ho jayenge, " +
+            "payment app khul jayega. Filter 15 minute baad khud wapas ON ho jayega. " +
+            "Payment ke baad guard wapas ON karna hoga: Settings → Accessibility → Family Safety Guard. " +
+            "Tab tak Block NOW/night/limit phir bhi chalega, sirf DM/Reels/Story section lock pause rahega.", Ui.MUTED, 13f)
+        if (Prefs.paymentModeActive(this)) {
+            Ui.body(pay, "✓ Payment Mode ON hai. Payment kar lo, phir guard wapas ON kar do.", Ui.GREEN, 14f)
+            Ui.button(pay, "Guard Wapas ON Karo (Settings)", 1) {
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
+            }
+        } else {
+            val payPin = Ui.input(pay, "Enter Parent PIN", numericPin = true)
+            Ui.button(pay, "💳  Payment Mode ON Karo (15 min)") {
+                if (Prefs.parentUnlockActive(this) ||
+                    Prefs.checkPin(this, payPin.text.toString().trim())
+                ) {
+                    Prefs.grantPaymentMode(this, 15)
+                    Prefs.grantParentUnlock(this, 15)
+                    startService(Intent(this, DnsVpnService::class.java)
+                        .setAction(DnsVpnService.ACTION_PAUSE))
+                    val guardOff = FamilyAccessibilityService.disableForPaymentMode()
+                    Prefs.log(this, "PAYMENT_MODE", "Payment Mode ON for 15 min (guard off: $guardOff)")
+                    Ui.toast(this, "💳 Payment Mode ON — ab payment app kholo")
+                    root.postDelayed({ render() }, 800)
+                } else {
+                    payPin.text.clear()
+                    Prefs.log(this, "PIN_WRONG", "Wrong PIN in Payment Mode")
+                    Ui.toast(this, "❌ Wrong Parent PIN")
+                }
+            }
+        }
+
         // ---- SOS ----
         val sos = Ui.card(root)
         Ui.section(sos, "🆘  Emergency")

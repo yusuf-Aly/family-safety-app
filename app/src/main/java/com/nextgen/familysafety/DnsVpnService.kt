@@ -28,6 +28,15 @@ class DnsVpnService : VpnService() {
     private val seenVisited = HashSet<String>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_PAUSE) {
+            // Temporary Payment Mode pause: filter restarts automatically
+            // after the window (website_filter_wanted stays true).
+            running = false; isRunning = false
+            try { tun?.close() } catch (e: Exception) { /* ignore */ }
+            Prefs.log(this, "VPN_PAUSED", "Website filter paused for Payment Mode")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             Prefs.setWebsiteFilterWanted(this, false)
             running = false; isRunning = false
@@ -42,6 +51,10 @@ class DnsVpnService : VpnService() {
             .addAddress("10.0.0.2", 32)
             .addDnsServer("10.0.0.1")
             .addRoute("10.0.0.1", 32)
+        // Payment/banking apps bypass this filter completely.
+        for (pkg in PAYMENT_PACKAGES) {
+            try { builder.addDisallowedApplication(pkg) } catch (e: Exception) { /* not installed */ }
+        }
         tun = builder.establish()
         if (tun == null) {
             Prefs.log(this, "VPN_ERROR", "Could not start website filter")
@@ -198,6 +211,14 @@ class DnsVpnService : VpnService() {
 
     companion object {
         const val ACTION_STOP = "com.nextgen.familysafety.STOP_VPN"
+        const val ACTION_PAUSE = "com.nextgen.familysafety.PAUSE_VPN"
+        val PAYMENT_PACKAGES = listOf(
+            "com.phonepe.app", "com.google.android.apps.nbu.paisa.user",
+            "net.one97.paytm", "in.org.npci.upiapp",
+            "com.amazon.mShop.android.shopping", "com.whatsapp",
+            "com.dreamplug.androidapp", "com.freecharge.android",
+            "com.mobikwik_new", "in.amazon.mShop.android.shopping"
+        )
         @Volatile var isRunning: Boolean = false
     }
 }

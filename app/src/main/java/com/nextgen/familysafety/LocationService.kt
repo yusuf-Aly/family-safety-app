@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import kotlin.concurrent.thread
 
 /** Foreground service: periodic location, stored locally + synced to parent (V3). */
 class LocationService : Service(), LocationListener {
@@ -26,6 +27,61 @@ class LocationService : Service(), LocationListener {
         createChannel()
         startForeground(1, buildNotification())
         startUpdates()
+        startGuardLoop()
+    }
+
+    /**
+     * Every 5s: (1) restart website filter after Payment Mode expires,
+     * (2) whole-app social block fallback via Usage Access, so Block NOW /
+     * night lock / daily limit still work while the accessibility guard
+     * is paused for payment. Section locks need the guard back ON.
+     */
+    private var lastLockAt = 0L
+    private fun startGuardLoop() {
+        thread(name = "guard-loop") {
+            while (isRunning) {
+                try {
+                    if (!Prefs.paymentModeActive(this) &&
+                        Prefs.websiteFilterWanted(this) && !DnsVpnService.isRunning &&
+                        android.net.VpnService.prepare(this) == null &&
+                        (Prefs.mode(this) == "child" || Sync.role(this) == "child")
+                    ) {
+                        startService(Intent(this, DnsVpnService::class.java))
+                    }
+                    val fg = foregroundPackage()
+                    if (fg != null && fg in Rules.SOCIAL_PACKAGES &&
+                        Rules.socialFullyBlocked(this) &&
+                        System.currentTimeMillis() - lastLockAt > 5000
+                    ) {
+                        lastLockAt = System.currentTimeMillis()
+                        Prefs.log(this, "APP_BLOCKED", "$fg blocked (usage fallback)")
+                        startActivity(Intent(this, LockActivity::class.java).apply {
+                            putExtra("reason", "Social media is locked by parent rules right now.")
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        })
+                    }
+                } catch (e: Exception) { /* keep loop alive */ }
+                Thread.sleep(5000)
+            }
+        }
+    }
+
+    private fun foregroundPackage(): String? {
+        return try {
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE)
+                as android.app.usage.UsageStatsManager
+            val end = System.currentTimeMillis()
+            val events = usm.queryEvents(end - 15000, end)
+            val event = android.app.usage.UsageEvents.Event()
+            var pkg: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.eventType ==
+                    android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                ) pkg = event.packageName
+            }
+            pkg
+        } catch (e: Exception) { null }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

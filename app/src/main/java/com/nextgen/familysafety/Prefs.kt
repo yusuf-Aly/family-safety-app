@@ -87,6 +87,12 @@ object Prefs {
         }
         return id
     }
+    fun grantPaymentMode(ctx: Context, minutes: Int = 15) {
+        sp(ctx).edit().putLong("payment_mode_until",
+            System.currentTimeMillis() + minutes * 60_000L).apply()
+    }
+    fun paymentModeActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < sp(ctx).getLong("payment_mode_until", 0L)
     fun websiteFilterWanted(ctx: Context) = getBoolean(ctx, "website_filter_wanted", true)
     fun setWebsiteFilterWanted(ctx: Context, on: Boolean) = putBoolean(ctx, "website_filter_wanted", on)
     fun dailyLimitMinutes(ctx: Context) = getInt(ctx, "daily_limit_min", 60)

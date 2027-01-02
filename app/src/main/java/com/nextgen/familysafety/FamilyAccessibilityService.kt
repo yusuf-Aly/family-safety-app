@@ -19,6 +19,7 @@ class FamilyAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         // Grace window after switching the guard ON, so returning from
         // Accessibility settings does not loop straight to the lock screen.
         Prefs.grantParentUnlock(this, 3)
@@ -195,6 +196,14 @@ class FamilyAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+        @Volatile var instance: FamilyAccessibilityService? = null
+        /** Payment Mode: turn the guard off so payment apps open. Parent
+         *  re-enables it in Settings after payment (Android does not let
+         *  an app re-enable its own accessibility service). */
+        fun disableForPaymentMode(): Boolean {
+            val svc = instance ?: return false
+            return try { svc.disableSelf(); true } catch (e: Exception) { false }
+        }
         private val DM_LABELS = listOf("Send message...", "Message...", "direct_thread_composer", "thread_composer_edittext")
         private val REELS_IDS = listOf(
             "clips_viewer", "clips_swipe_refresh", "clips_video_container",
